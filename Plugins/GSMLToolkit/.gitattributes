@@ -1,0 +1,6 @@
+# Windows batch scripts must have CRLF line endings. cmd.exe mis-parses
+# LF-only .bat/.cmd files — it drops the leading characters of lines, so
+# `set`/`setlocal`/`rem` silently fail. Force CRLF on checkout regardless of
+# the user's core.autocrlf setting.
+*.bat text eol=crlf
+*.cmd text eol=crlf

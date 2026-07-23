@@ -1,0 +1,1 @@
+C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Host.win-x64\8.0.11\runtimes\win-x64\native

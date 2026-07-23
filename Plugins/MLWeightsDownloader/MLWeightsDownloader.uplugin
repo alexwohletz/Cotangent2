@@ -1,0 +1,24 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1",
+	"FriendlyName": "MLWeightsDownloader",
+	"Description": "Shared HTTP-based downloader for ML model weight files. Provides a subsystem that other plugins can use to fetch and cache weights by URL, with deduplication across callers.",
+	"Category": "Other",
+	"CreatedBy": "",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": true,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "MLWeightsDownloader",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

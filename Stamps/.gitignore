@@ -1,0 +1,5 @@
+*
+!.gitignore
+!TestStamp1.png
+!TestStamp_FullRGBA.json
+!TestStamp_AlphaMask.json

@@ -1,0 +1,55 @@
+0) Sync GSUnrealEngine fork, switch to gs_apps branch
+1) generate and build engine. Must do this once to seed repository key.
+2) open regedit, go to key "Computer\HKEY_CURRENT_USER\Software\Epic Games\Unreal Engine\Builds", select the UUID for the build that points to GSUnrealEngine and press F2 to rename it to "GSUnrealBuild5p5"
+
+3) Sync the Cotangent2 repo (no submodules - this repo is a flattened snapshot)
+4) generate project files for Cotangent2.uproject (in the repo root). If the Engine Version popup appears, something is wrong.
+5) open sln and set Cotangent2 as active project
+6) run!
+
+
+=== Building against stock UE 5.5 (no GSUnrealEngine fork) ===
+
+This compiles and links, but the app will not work properly - see "what you lose" below.
+Steps 0-2 above become unnecessary.
+
+a) comment out the USING_GSENGINE define in both of these:
+     Source/CotangentAppCore/CotangentAppCore.Build.cs       (line 11)
+     Source/RuntimeToolsSystem/RuntimeToolsSystem.Build.cs   (line 11)
+   each already has a "comment out if not using GSUnrealEngine fork" note above it.
+
+b) in Cotangent2.uproject, change
+     "EngineAssociation": "GSUnrealBuild5p5"   ->   "EngineAssociation": "5.5"
+   only needed for a Launcher-installed engine. If you build stock 5.5 from source you can
+   instead register it under the GSUnrealBuild5p5 registry key (step 2) and leave the
+   uproject alone.
+
+c) GSMLToolkit will not link as-is. Its four thirdparty libraries (GgmlLibrary,
+   LlamaCppLibrary, StableDiffusionCppLibrary, Sam3CppLibrary) ship headers only - the
+   .lib/.dll files are gitignored. Either build them via
+   Plugins/GSMLToolkit/_build_*/build_*.bat followed by install.bat, or disable the
+   GSMLToolkit plugin in Cotangent2.uproject. UBT only prints a warning about the missing
+   libs; the failure shows up at link time.
+   NOTE this one is not fork-related - it applies to a fork build from a fresh clone too.
+
+then continue from step 3 above.
+
+
+What USING_GSENGINE gates:
+
+Two UDynamicMeshComponent methods that only exist in the fork -
+  SetEnableBarycentricUVChannel()       GSToolsSystem.cpp, GSTriSelectTool.cpp, DynamicMeshSO.cpp
+  SetEnableColorOverrideModeMaterial()  GSToolsSystem.cpp, DynamicMeshSO.cpp
+All five call sites are inside #ifdef USING_GSENGINE, so nothing else needs touching. Every
+other plugin the uproject enables either ships in Plugins/ or is stock 5.5, and every engine
+module named in a *.Build.cs is stock.
+
+What you lose:
+- no barycentric UV channel on UV1, so anything keyed off per-triangle/edge data in the
+  materials loses its input
+- polygroup / vertex-color override modes fall back to the engine's automatic VertexColor
+  material swap instead of the Cotangent materials
+
+Caveat: this list comes from reading the source, not from a completed stock-engine build. It
+cannot rule out fork changes that still compile - a changed virtual signature, an added
+struct field, a different default.

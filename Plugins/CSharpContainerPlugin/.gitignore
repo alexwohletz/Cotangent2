@@ -1,0 +1,11 @@
+Source/ThirdParty/**/x64
+Source/ThirdParty/**/bin
+Source/ThirdParty/**/obj
+
+!Source/ThirdParty/util/*
+!Source/ThirdParty/CSharpContainerPluginLibrary/dotnet_host/Windows/dotnet/*
+!Source/ThirdParty/CSharpContainerPluginLibrary/CSharpBuild.sln
+
+Intermediate
+Binaries
+__versionfile.txt

@@ -1,0 +1,24 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1",
+	"FriendlyName": "FalAI",
+	"Description": "Remote image generation through Fal.ai's HTTP queue API. Mirrors the StableDiffusionCpp subsystem interface so callers can swap a local diffusion backend for a hosted one with no API churn.",
+	"Category": "Other",
+	"CreatedBy": "Gradientspace Corp.",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": true,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "FalAI",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

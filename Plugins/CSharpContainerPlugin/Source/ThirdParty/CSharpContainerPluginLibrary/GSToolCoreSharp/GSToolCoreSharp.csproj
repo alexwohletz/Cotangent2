@@ -1,0 +1,30 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <RootNamespace>GSToolCore</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+	<EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <!-- Copy output .dll, .pdb, json files to a fixed directory (top-level \x64\(Debug|Release) here...maybe this could be configurable?) -->
+  <Target Name="PublishDlls" AfterTargets="AfterBuild">
+    <!-- Copy command docs: https://learn.microsoft.com/en-us/visualstudio/msbuild/copy-task?view=vs-2022 -->
+	<ItemGroup>
+		<BuildOutputFiles Include="$(OutDir)\*.*" />
+	</ItemGroup> 
+    <Copy SourceFiles="@(BuildOutputFiles)" DestinationFolder="$(SolutionDir)x64\$(Configuration)\" SkipUnchangedFiles="true" />
+  </Target>
+
+
+  <ItemGroup>
+    <ProjectReference Include="..\geometry3Sharp\geometry3Sharp.csproj" />
+    <ProjectReference Include="..\GeometryBuffersSharp\GeometryBuffersSharp.csproj" />
+  </ItemGroup>
+
+
+
+</Project>
