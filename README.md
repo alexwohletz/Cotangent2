@@ -9,7 +9,7 @@ More info (and installable binaries) at [www.cotangent.io](www.cotangent.io)
 
 # Building
 
-See NEW_MACHINE_SETUP.txt
+See [NEW_MACHINE_SETUP.md](NEW_MACHINE_SETUP.md).
 
 Note that to get a 'full' build you need a UE5.5 fork, which is only accessible if you have accepted the UE5 EULA, and then you need to contact gradientspace and we can share the changes with you. However, the project will (should) build without those changes - the App will just be sorta broken in some aspects.
 
