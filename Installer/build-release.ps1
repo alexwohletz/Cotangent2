@@ -125,7 +125,6 @@ if (-not $InstallerOnly) {
         '-nocompileeditor'
         '-nodebuginfo'
         '-utf8output'
-        '-nop4'
     )
 
     & $RunUAT @uatArgs
