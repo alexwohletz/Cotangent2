@@ -21,7 +21,12 @@ void UGSDynamicMeshSculptTool::Setup()
 {
 	UDynamicMeshSculptTool::Setup();
 
-	BrushProperties->WatchProperty(BrushProperties->BrushSize.AdaptiveSize, [&](float) { CalculateBrushRadius(); });
+	// UDynamicMeshSculptTool::CalculateBrushRadius() is private in stock UE 5.5, so a subclass
+	// can't call it (nor replicate it - it assigns the private CurrentBrushRadius). The public
+	// virtual OnPropertyModified() wraps it and does nothing else, so route through that; it
+	// ignores both arguments. Works against stock and the GSUnrealEngine fork alike.
+	BrushProperties->WatchProperty(BrushProperties->BrushSize.AdaptiveSize,
+		[&](float) { OnPropertyModified(BrushProperties, nullptr); });
 
 	ExtendedSettings = NewObject<UGSDynamicMeshSculptToolExtendedSettings>();
 	AddToolPropertySource(ExtendedSettings);
