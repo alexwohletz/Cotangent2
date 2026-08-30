@@ -986,8 +986,8 @@ static bool IsWidgetVisible(GS::Widget& Widget)
 //   - The companion ImGui plugin patch in ImGuiInputHandler.cpp (Escape→PIE-stop
 //     pass-through disabled) ensures Escape reaches ImGui's input state, so the
 //     IsKeyPressed check below actually fires.
-// If multiple visible CustomWidgets opt in on the same frame (e.g. the SAM3
-// weights-download dialog over the open Stamp Browser), only the first one
+// If multiple visible CustomWidgets opt in on the same frame (e.g. the weights-
+// download dialog over the open Stamp Browser), only the first one
 // processed handles Escape — top-level draw order decides priority. The static
 // frame-keyed gate below is enough because ImGui frame counts are monotonic
 // and unique per UImGuiWidgetView pass.

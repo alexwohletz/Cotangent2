@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "GSUnrealBuild5p5",
+	"EngineAssociation": "5.5",
 	"Category": "",
 	"Description": "",
 	"Modules": [
@@ -78,10 +78,6 @@
 		},
 		{
 			"Name": "MLWeightsDownloader",
-			"Enabled": true
-		},
-		{
-			"Name": "GSMLToolkit",
 			"Enabled": true
 		},
 		{

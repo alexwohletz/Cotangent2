@@ -34,7 +34,6 @@
 #include "Tools/CTMeasureTool.h"
 #include "Tools/CTSectionTool.h"
 #include "Tools/CTFeatureEraserTool.h"
-#include "Tools/CTMeshSegmentTool.h"
 #include "Tools/CTMeshLabelTool.h"
 #include "Tools/CTWeldEdgesTool.h"
 #include "Tools/CTHoleFillTool.h"
@@ -180,9 +179,6 @@ void AToolsFrameworkDemoGameModeBase::RegisterTools()
 
 	auto CTMeshSelectionToolBuilder = NewObject<UCTMeshSelectionToolBuilder>();
 	ToolManager->RegisterToolTypeExt(GetDefault<UCTMeshSelectionTool>(), "Select", CTMeshSelectionToolBuilder, EGSToolType::Model | EGSToolType::Texture, 60);
-
-	auto CTMeshSegmentToolBuilder = NewObject<UCTMeshSegmentToolBuilder>();
-	ToolManager->RegisterToolTypeExt(GetDefault<UCTMeshSegmentTool>(), "AI Select", CTMeshSegmentToolBuilder, EGSToolType::Model | EGSToolType::Texture, 61);
 
 
 		auto DynaSculptToolBuilder = NewObject<UGSDynamicMeshSculptToolBuilder>();

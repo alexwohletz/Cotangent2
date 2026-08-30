@@ -80,9 +80,9 @@ namespace GS
 	 * Debug / Render Info panel extension
 	 *
 	 * The framework owns the read-only "Debug > Render Info" panel. Higher layers (the app, or
-	 * plugins that can see things the framework can't — e.g. the ggml backend in GSMLToolkit)
-	 * contribute extra lines by registering a provider, rather than the framework depending on
-	 * them. Each provider appends zero or more lines when the panel is drawn (i.e. menu open).
+	 * plugins that can see things the framework can't) contribute extra lines by registering a
+	 * provider, rather than the framework depending on them. Each provider appends zero or more
+	 * lines when the panel is drawn (i.e. menu open).
 	 */
 	using FRenderInfoProvider = TFunction<void(TArray<FString>& /*OutLines*/)>;
 

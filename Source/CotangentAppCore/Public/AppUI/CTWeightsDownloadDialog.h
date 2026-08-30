@@ -18,10 +18,9 @@ typedef std::shared_ptr<CTWeightsDownloadDialogWidget> CTWeightsDownloadDialogWi
 /**
  * Centered floating progress dialog shown while an ML weights file is being
  * downloaded. Not specific to any one inference subsystem — the owning ToolUI
- * subscribes the dialog to the relevant download delegate (SAM3, llama.cpp,
- * stable-diffusion.cpp, ...) and wires OnCancel to that subsystem's cancel
- * entry point. Auto-shows on the first Started/Progress event and auto-hides
- * on Completed/Failed.
+ * subscribes the dialog to the relevant download delegate (ONNX background removal,
+ * ...) and wires OnCancel to that subsystem's cancel entry point where one exists.
+ * Auto-shows on the first Started/Progress event and auto-hides on Completed/Failed.
  *
  * Lifetime is tied to the owning ToolUI; build the dialog in InitializeUI and
  * register its top-level widget via EnumerateAdditionalTopLevelWidgets.
@@ -44,23 +43,20 @@ public:
 	void OnDownloadEvent(const FMLWeightsDownloadEvent& Event);
 
 	//! Set the callback fired when the user clicks Cancel. Wire to the matching
-	//! subsystem's CancelInFlightDownload (e.g. USam3CppSubsystem::CancelInFlightDownload).
+	//! subsystem's cancel entry point. Leave unset for subsystems that cannot cancel —
+	//! the Cancel button and Escape-to-cancel are suppressed in that case.
 	void SetOnCancel(TFunction<void()> Callback) { OnCancelCallback = MoveTemp(Callback); }
+
+	//! True when a cancel callback is wired. Drives whether the inner widget offers Cancel.
+	bool CanCancel() const { return (bool)OnCancelCallback; }
 
 	std::shared_ptr<GS::Widget> GetWidget() const;
 
-	//! Factory: create a fully-wired dialog for USam3CppSubsystem — NewObject<>(Parent),
-	//! Initialize(), subscribe OnDownloadEvent to SAM3's OnWeightsDownloadEvent, and wire
-	//! OnCancel to USam3CppSubsystem::CancelInFlightDownload. Returns nullptr only if the
-	//! SAM3 subsystem isn't available.
-	static UCTWeightsDownloadDialog* CreateSam3SubsystemDialog(UObject* Parent);
-
-	//! Factory: same as CreateSam3SubsystemDialog but wired to UStableDiffusionCppSubsystem
-	//! — subscribes to SD's OnWeightsDownloadEvent and routes Cancel to
-	//! UStableDiffusionCppSubsystem::CancelInFlightDownload. Used by tools that drive
-	//! diffusion edits (CTStampBasedEdit and similar). Returns nullptr only if the SD
-	//! subsystem isn't available.
-	static UCTWeightsDownloadDialog* CreateStableDiffusionSubsystemDialog(UObject* Parent);
+	//! Factory: create a fully-wired dialog for UONNXProcessingCppSubsystem — NewObject<>(Parent),
+	//! Initialize(), and subscribe OnDownloadEvent to ONNX's OnWeightsDownloadEvent. No cancel
+	//! callback is wired: that subsystem exposes no cancel entry point, so the dialog suppresses
+	//! its Cancel button. Returns nullptr only if the ONNX subsystem isn't available.
+	static UCTWeightsDownloadDialog* CreateONNXSubsystemDialog(UObject* Parent);
 
 	//! Default placement for the dialog when handed to EnumerateAdditionalTopLevelWidgets:
 	//! centered on the viewport with auto-fit on both axes and a minimum-width floor so

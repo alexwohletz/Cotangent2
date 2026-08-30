@@ -38,7 +38,7 @@
 
 #include "ImageCore.h"
 
-#include "StableDiffusionCppSubsystem.h"
+#include "FalAISubsystem.h"
 
 
 using namespace UE::Geometry;
@@ -991,7 +991,7 @@ void UCTStampBasedEditTool::Reset()
 
 void UCTStampBasedEditTool::ApplyEdit()
 {
-	if (bSDEditInFlight) return;
+	if (bEditInFlight) return;
 	if (StampImage.SizeX <= 0 || StampImage.SizeY <= 0) return;
 	if (!Settings || Settings->PromptText.IsEmpty()) {
 		GetToolManager()->DisplayMessage(
@@ -1000,31 +1000,38 @@ void UCTStampBasedEditTool::ApplyEdit()
 		return;
 	}
 
-	UStableDiffusionCppSubsystem* SD = UStableDiffusionCppSubsystem::Get();
-	if (!SD) {
-		UE_LOG(LogTemp, Error, TEXT("UCTStampBasedEditTool: StableDiffusionCpp subsystem unavailable"));
+	UFalAISubsystem* Fal = UFalAISubsystem::Get();
+	if (!Fal) {
+		UE_LOG(LogTemp, Error, TEXT("UCTStampBasedEditTool: FalAI subsystem unavailable"));
+		return;
+	}
+	if (!Fal->HasAPIKey()) {
+		GetToolManager()->DisplayMessage(
+			LOCTEXT("FalNoKey", "Fal.ai API key not configured. Set it in app settings before generating."),
+			EToolMessageLevel::UserWarning);
 		return;
 	}
 
-	// Feed the captured layer (BGRA8/sRGB) into SD so repeated Compute calls don't compound
+	// Feed the captured layer (BGRA8/sRGB) into the edit request so repeated Compute calls don't compound
 	// previous edits via the radial blend. Fall back to StampImage for the pre-capture case.
 	const bool bUseCaptured = (CapturedImage.SizeX > 0 && CapturedImage.SizeY > 0);
 	FImage InputImage = bUseCaptured ? CapturedImage : StampImage;
 
-	FSDImgEditOptions Options;
-	Options.bLowVRAM = UStableDiffusionCppSubsystem::RecommendLowVRAMFor(Options.Model);
+	// Defaults to NanoBananaProEdit, the catalog's edit-capable model; output dimensions
+	// follow the reference image.
+	FFalAIImgEditOptions Options;
 
-	bSDEditInFlight = true;
+	bEditInFlight = true;
 	TWeakObjectPtr<UCTStampBasedEditTool> SelfWeak(this);
-	SD->RequestImgEdit(Settings->PromptText, InputImage, Options,
+	Fal->RequestImgEdit(Settings->PromptText, InputImage, Options,
 		[SelfWeak](bool bSuccess, const FImage& Result)
 		{
 			UCTStampBasedEditTool* Self = SelfWeak.Get();
 			if (!Self) return;
-			Self->bSDEditInFlight = false;
+			Self->bEditInFlight = false;
 
 			if (!bSuccess) {
-				UE_LOG(LogTemp, Error, TEXT("UCTStampBasedEditTool: SD image edit failed"));
+				UE_LOG(LogTemp, Error, TEXT("UCTStampBasedEditTool: Fal.ai image edit failed"));
 				return;
 			}
 
@@ -1033,8 +1040,8 @@ void UCTStampBasedEditTool::ApplyEdit()
 			if (DstW <= 0 || DstH <= 0) return;
 			if (Result.GetWidth() <= 0 || Result.GetHeight() <= 0) return;
 
-			// SD returns at the model's output size (1024 by default for FluxKlein4B); resize
-			// down to StampImage's pixel grid in BGRA8/sRGB so we can blit it directly.
+			// The endpoint returns at its own output size; resize down to StampImage's pixel
+			// grid in BGRA8/sRGB so we can blit it directly.
 			FImage Resized;
 			FImageCore::ResizeImageAllocDest(Result, Resized,
 				DstW, DstH, ERawImageFormat::BGRA8, EGammaSpace::sRGB);

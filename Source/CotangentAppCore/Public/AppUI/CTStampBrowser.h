@@ -14,7 +14,7 @@ class FImageStamp;
 class CTStampBrowserWidget;
 class UTexture2D;
 struct FImage;
-enum class ESDModel : uint8;
+enum class EFalAIModel : uint8;
 struct FMLWeightsDownloadEvent;
 typedef TSharedPtr<FStampManager> FStampManagerPtr;
 typedef std::shared_ptr<CTStampBrowserWidget> CTStampBrowserWidgetPtr;
@@ -88,35 +88,27 @@ public:
 	void EnterVibeMode();
 	void ExitVibeMode();
 
-	//! Push a Txt2Img request through the StableDiffusionCpp subsystem. Returns
-	//! immediately; the callback fires on the game thread on a future frame and
-	//! populates VibedPixels + the UTexture2D preview. While a request is in flight
-	//! IsVibing() returns true and re-clicking Go is a no-op.
+	//! Push a Txt2Img request through the FalAI subsystem. Returns immediately; the
+	//! callback fires on the game thread on a future frame and populates VibedPixels +
+	//! the UTexture2D preview. While a request is in flight IsVibing() returns true and
+	//! re-clicking Go is a no-op.
 	void RequestVibe(const FString& Prompt);
 
-	//! Which SD model the next RequestVibe() will use. Persists across requests.
-	//! Switching models resets Size/Steps/CfgScale to that model's defaults; Seed is preserved.
-	ESDModel GetSelectedModel() const;
-	void SetSelectedModel(ESDModel Model);
+	//! Which hosted Fal model the next RequestVibe() will use. Persists across requests.
+	//! Switching models resets Size to that model's default; Seed is preserved.
+	EFalAIModel GetSelectedModel() const;
+	void SetSelectedModel(EFalAIModel Model);
 
 	//! Square output size in pixels. Must be one of the model's SupportedSizes.
 	int32 GetVibeSize() const { return VibeSize; }
 	void SetVibeSize(int32 Size) { VibeSize = Size; }
 
-	//! Sampling steps. UI clamps to the model's [MinSteps, MaxSteps] range.
-	int32 GetVibeSteps() const { return VibeSteps; }
-	void SetVibeSteps(int32 Steps) { VibeSteps = Steps; }
-
-	//! Classifier-free guidance scale. Turbo models prefer 1.0.
-	float GetVibeCfgScale() const { return VibeCfgScale; }
-	void SetVibeCfgScale(float Cfg) { VibeCfgScale = Cfg; }
-
 	//! 0 means random (mapped to subsystem's -1 sentinel). Any other value is the literal seed.
 	int32 GetVibeSeed() const { return VibeSeed; }
 	void SetVibeSeed(int32 Seed) { VibeSeed = Seed; }
 
-	//! Post-process step applied to the SD output before publishing it as the vibe preview.
-	//! None preserves the raw SD alpha (typically 255). RemBG runs the ONNX RMBG-1.4 model.
+	//! Post-process step applied to the generated output before publishing it as the vibe
+	//! preview. None preserves the raw alpha (typically 255). RemBG runs the ONNX RMBG-1.4 model.
 	//! Value sets each pixel's alpha to its HSV V (max of R,G,B) — locally computed, no model weights.
 	ECTBackgroundRemovalMode GetBackgroundRemovalMode() const { return BackgroundRemovalMode; }
 	void SetBackgroundRemovalMode(ECTBackgroundRemovalMode Mode) { BackgroundRemovalMode = Mode; }
@@ -136,13 +128,8 @@ public:
 
 	//! Save the current vibed image as a new RGBA stamp under the project Stamps
 	//! folder (PNG + .json), then rescan. No-op if no image has been generated.
-	//! ExplicitFilename, when non-empty, takes priority over the LLM-generated
-	//! VibedFilename and the timestamp fallback.
+	//! ExplicitFilename, when non-empty, takes priority over the "VibeStamp" fallback.
 	bool CreateStampFromVibe(const FString& ExplicitFilename = FString());
-
-	//! LLM-generated PascalCase filename for the current vibe. Empty until the
-	//! async LlamaCpp query started by RequestVibe() returns.
-	const FString& GetVibedFilename() const { return VibedFilename; }
 
 	bool HasVibedImage() const { return VibedWidth > 0 && VibedHeight > 0 && VibedPixels.Num() == VibedWidth * VibedHeight; }
 	bool IsVibing() const { return bVibing; }
@@ -167,18 +154,15 @@ protected:
 	int VibedRefreshKey = 0;	// bumped each successful generation so the widget can invalidate its ImGui handle
 	bool bVibing = false;		// true between RequestVibe() and the callback firing
 
-	// Default is set in the .cpp constructor (FluxKlein4B) — the header keeps only a
-	// forward decl of ESDModel, so we can't reference an enumerator here.
-	// ApplyModelDefaults() refreshes Size/Steps/CfgScale on model change.
-	ESDModel SelectedModel{};
+	// Default is set in the .cpp constructor (NanoBananaPro) — the header keeps only a
+	// forward decl of EFalAIModel, so we can't reference an enumerator here.
+	// ApplyModelDefaults() refreshes Size on model change.
+	EFalAIModel SelectedModel{};
 
-	// Generation parameters surfaced to the Vibe panel. Initialized to SDXL-Turbo's
-	// defaults; ApplyModelDefaults() refreshes Size/Steps/CfgScale on model change.
-	// Seed = 0 means "pick a random seed" (mapped to FSDTxt2ImgOptions::Seed = -1
-	// inside RequestVibe).
+	// Generation parameters surfaced to the Vibe panel. ApplyModelDefaults() refreshes
+	// Size on model change. Seed = 0 means "pick a random seed" (mapped to
+	// FFalAITxt2ImgOptions::Seed = -1 inside RequestVibe).
 	int32 VibeSize = 512;
-	int32 VibeSteps = 4;
-	float VibeCfgScale = 1.0f;
 	int32 VibeSeed = 0;
 
 	ECTBackgroundRemovalMode BackgroundRemovalMode = ECTBackgroundRemovalMode::RemBG;
@@ -200,19 +184,6 @@ protected:
 	void OnVibeComplete(bool bSuccess, const FImage& Image);
 	void OnDownloadEvent(const FMLWeightsDownloadEvent& Event);
 
-	// LLM-generated PascalCase filename for the current vibe, populated by an
-	// async LlamaCpp query kicked off alongside RequestVibe. Empty until the
-	// query returns; CreateStampFromVibe falls back to vibed_<timestamp> if so.
-	FString VibedFilename;
-	// Bumped each time RequestFilenameQuery fires, so stale callbacks from a
-	// previous vibe (still in flight when the user re-vibes) can be discarded.
-	int32 FilenameQueryGeneration = 0;
-	// Last prompt actually sent to the LLM. Subsequent vibes with the same prompt
-	// reuse VibedFilename instead of round-tripping through Llama again.
-	FString LastFilenameQueryPrompt;
-
-	void RequestFilenameQuery(const FString& Prompt);
-	void OnFilenameQueryComplete(int32 QueryGen, bool bSuccess, const FString& Response);
 	static FString SanitizeFilename(const FString& Raw);
 
 	// Copy the given BGRA8/sRGB image into VibedPixels and (re)create VibedTexture.
@@ -262,9 +233,8 @@ protected:
 	// Vibe panel state — persists between frames.
 	static constexpr int PromptBufferSize = 1024;
 	char PromptBuffer[PromptBufferSize] = "A realistic green slime splatter on a solid black background";
-	// Editable filename for the next Create. Auto-populated from the LLM result on
-	// the first Create click after a new vibe, then preserved (so repeat Creates
-	// don't re-pull from the LLM). User edits stick until ExitVibeMode resets it.
+	// Editable filename for the next Create. Left empty, CreateStampFromVibe picks a
+	// default. User edits stick until ExitVibeMode resets it.
 	static constexpr int FilenameBufferSize = 64;
 	char FilenameBuffer[FilenameBufferSize] = "";
 	bool bUserEditedFilename = false;

@@ -167,11 +167,9 @@ void UCTProjectionBasedTexEditToolUI::InitializeUI(
 	{
 		// Lambda-form EnumDropDown: ECTImgEditSource isn't UENUM, so we read/write the
 		// tool's EditSource field via casts rather than binding directly to a UPROPERTY.
-		// Each entry maps inside ApplyEdit() to the appropriate subsystem (local SD or
-		// remote Fal). Order matches the enum declaration to keep the dropdown stable.
+		// Each entry maps inside ApplyEdit() to the matching hosted Fal model. Order matches
+		// the enum declaration to keep the dropdown stable.
 		std::vector<GS::EnumSource::EnumValueText> SourceValues = {
-			{ (int)ECTImgEditSource::SD_FluxKlein4B,        "Local: Flux Klein 4B" },
-			{ (int)ECTImgEditSource::SD_FluxKontextDev,     "Local: Flux Kontext Dev" },
 			{ (int)ECTImgEditSource::Fal_NanoBananaProEdit, "Fal.AI: NanoBanana Pro" },
 			{ (int)ECTImgEditSource::Fal_NanoBanana2Edit,   "Fal.AI: NanoBanana 2" },
 		};
@@ -180,23 +178,23 @@ void UCTProjectionBasedTexEditToolUI::InitializeUI(
 				[ToolWeak]() {
 					return ToolWeak.IsValid()
 						? (int)ToolWeak->EditSource
-						: (int)ECTImgEditSource::SD_FluxKlein4B;
+						: (int)ECTImgEditSource::Fal_NanoBananaProEdit;
 				},
 				[ToolWeak](int Idx) {
 					if (ToolWeak.IsValid()) ToolWeak->EditSource = (ECTImgEditSource)Idx;
 				},
 				SourceValues)
 			.SetHideLabel()
-			.SetTooltip("Backend that runs Generate. SD entries are local (weights download on demand); Fal entries are hosted on fal.ai and require an API key configured in app settings."));
+			.SetTooltip("Model that runs Generate. Both are hosted on fal.ai and require an API key configured in app settings."));
 	}
 
 	std::shared_ptr<GS::SimpleMenuSource> Menu = GS::BuildDefaultToolSettingsMenu(Tool);
 	settingsPanel->SetTitleBarMenu(Menu);
 
-	// Weights-download popup wired to UStableDiffusionCppSubsystem (auto-show on
-	// Started/Progress, auto-hide on Completed/Failed; Cancel aborts the HTTP fetch
-	// and lets the in-flight RequestImgEdit finish with bSuccess=false).
-	DownloadDialog = UCTWeightsDownloadDialog::CreateStableDiffusionSubsystemDialog(this);
+	// Weights-download popup wired to UONNXProcessingCppSubsystem, which fetches the
+	// RMBG-1.4 background-removal model on first use (auto-show on Started/Progress,
+	// auto-hide on Completed/Failed; no Cancel - that subsystem exposes no abort).
+	DownloadDialog = UCTWeightsDownloadDialog::CreateONNXSubsystemDialog(this);
 }
 
 

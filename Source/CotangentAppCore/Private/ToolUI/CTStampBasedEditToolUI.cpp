@@ -1,7 +1,6 @@
 #include "ToolUI/CTStampBasedEditToolUI.h"
 #include "Tools/CTStampBasedEditTool.h"
 #include "ToolUI/ToolUIBuilder.h"
-#include "AppUI/CTWeightsDownloadDialog.h"
 
 #include "WidgetModel/GSUIControlPanel.h"
 #include "WidgetModel/GSUIRealSlider.h"
@@ -71,7 +70,7 @@ void UCTStampBasedEditToolUI::InitializeUI(
 		auto LabelAccessor = std::make_shared<GS::TextAccessor>();
 		LabelAccessor->Initialize([LabelStorage, ToolWeak]() -> const std::string& {
 			UCTStampBasedEditTool* T = ToolWeak.Get();
-			if (T && T->bSDEditInFlight) {
+			if (T && T->bEditInFlight) {
 				const double Now = FPlatformTime::Seconds();
 				const int Dots = ((int)(Now * 2.0)) % 3 + 1;	// 1..3 dots, ~2Hz
 				LabelStorage->assign("Generating");
@@ -87,7 +86,7 @@ void UCTStampBasedEditToolUI::InitializeUI(
 				if (ToolWeak.IsValid()) ToolWeak->ApplyEdit();
 			},
 			[ToolWeak]() {
-				return ToolWeak.IsValid() && !ToolWeak->bSDEditInFlight && ToolWeak->bHaveCapture;
+				return ToolWeak.IsValid() && !ToolWeak->bEditInFlight && ToolWeak->bHaveCapture;
 			});
 
 		auto GenerateBtn = std::make_shared<GS::ActionButton>(LabelAccessor, ActSrc);
@@ -120,19 +119,5 @@ void UCTStampBasedEditToolUI::InitializeUI(
 	std::shared_ptr<GS::SimpleMenuSource> Menu = GS::BuildDefaultToolSettingsMenu(Tool);
 	settingsPanel->SetTitleBarMenu(Menu);
 
-	// Weights-download popup wired to UStableDiffusionCppSubsystem (auto-show on
-	// Started/Progress, auto-hide on Completed/Failed; Cancel aborts the HTTP fetch
-	// and lets the in-flight RequestImgEdit finish with bSuccess=false).
-	DownloadDialog = UCTWeightsDownloadDialog::CreateStableDiffusionSubsystemDialog(this);
 }
 
-
-void UCTStampBasedEditToolUI::EnumerateAdditionalTopLevelWidgets(
-	TFunctionRef<void(std::shared_ptr<GS::Widget>, const GS::TopLevelWidgetConfig&)> AddWidgetFunc)
-{
-	if (!DownloadDialog) return;
-	std::shared_ptr<GS::Widget> Widget = DownloadDialog->GetWidget();
-	if (!Widget) return;
-
-	AddWidgetFunc(Widget, UCTWeightsDownloadDialog::GetDefaultDialogConfig());
-}

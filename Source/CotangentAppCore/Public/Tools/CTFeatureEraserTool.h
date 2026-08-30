@@ -57,10 +57,6 @@ struct FGSDebugGeometry
 UENUM()
 enum class ECTFeatureEraserInfillModel : uint8
 {
-	/** SD2 inpainting (~865M U-Net, CFG 7.5, 512px), run locally. Commercially usable (OpenRAIL++), prompt-driven. */
-	SD2,
-	/** FLUX.1 Fill-dev (~12B DiT, guidance-distilled, 512px), run locally. Higher quality but NON-COMMERCIAL. */
-	Flux,
 	/** Qwen Image Edit inpaint via Fal.ai (remote HTTP; requires an API key). Prompt-driven; output follows the input image. */
 	FalQwen,
 	/** Google Nano Banana 2 image-edit via Fal.ai (remote HTTP; requires an API key). "Virtual" infill:
@@ -70,11 +66,7 @@ enum class ECTFeatureEraserInfillModel : uint8
 	/** Bria GenFill inpaint via Fal.ai (remote HTTP; requires an API key). Masked inpaint; prompt-driven. */
 	FalBria,
 	/** FLUX.1 [pro] Fill inpaint via Fal.ai (remote HTTP; requires an API key). Masked inpaint; prompt-driven. */
-	FalFluxProFill,
-	/** FLUX.2 Klein 4B image-edit (~4B DiT, 4 steps @ 1024), run locally. Apache-2.0 (commercially usable).
-	    Not an inpaint model: like Nano Banana 2 it takes no mask — the fill region is painted orange into
-	    the source image and the fixed erase prompt asks the model to fill it from the surrounding context. */
-	LocalKlein
+	FalFluxProFill
 };
 
 
@@ -115,7 +107,7 @@ public:
 
 	/** Which diffusion inpaint model to use for Generate Infill. */
 	UPROPERTY()
-	ECTFeatureEraserInfillModel InfillModel = ECTFeatureEraserInfillModel::LocalKlein;
+	ECTFeatureEraserInfillModel InfillModel = ECTFeatureEraserInfillModel::FalQwen;
 
 	/** Text prompt fed to the diffusion inpaint model when Generate Infill runs. */
 	UPROPERTY()
@@ -217,9 +209,9 @@ public:
 
 	//! Build the inpaint inputs from the current result via a region exponential map around the
 	//! fill, dispatch a request to the selected backend, and on the async result composite the
-	//! generated pixels into the new island's texture region. SD2/Flux (local UStableDiffusionCppSubsystem)
-	//! and Qwen (remote UFalAISubsystem) take a source + white-on-black mask; the Nano Banana 2 path
-	//! sends no mask — it paints the fill region orange into the source and asks the model to erase it.
+	//! generated pixels into the new island's texture region. All backends are remote (UFalAISubsystem).
+	//! Qwen / Bria / Flux Pro Fill take a source + white-on-black mask; the Nano Banana 2 path sends no
+	//! mask — it paints the fill region orange into the source and asks the model to erase it.
 	//! No-op while a request is already in flight or there is no result.
 	void GenerateInfill();
 

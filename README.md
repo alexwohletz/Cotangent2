@@ -11,7 +11,11 @@ More info (and installable binaries) at [www.cotangent.io](www.cotangent.io)
 
 See [NEW_MACHINE_SETUP.md](NEW_MACHINE_SETUP.md).
 
-Note that to get a 'full' build you need a UE5.5 fork, which is only accessible if you have accepted the UE5 EULA, and then you need to contact gradientspace and we can share the changes with you. However, the project will (should) build without those changes - the App will just be sorta broken in some aspects.
+Builds against stock UE 5.5 — no engine fork, no CMake step, no locally-built native libraries.
+
+A UE5.5 fork adds two `UDynamicMeshComponent` methods that improve material handling (barycentric UVs on UV1, and Cotangent's own polygroup / vertex-color override materials). It is optional and gated behind `USING_GSENGINE`. It is only accessible if you have accepted the UE5 EULA — contact gradientspace and we can share the changes with you.
+
+AI image generation and editing run remotely on [fal.ai](https://fal.ai) and need an API key set in app settings. Background removal runs locally via UE's built-in NNE/ONNX runtime.
 
 
 # License

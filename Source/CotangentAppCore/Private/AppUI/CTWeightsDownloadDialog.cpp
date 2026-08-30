@@ -8,8 +8,7 @@
 #include "imgui.h"
 
 #include "MLWeightsDownloaderSubsystem.h"  // FMLWeightsDownloadEvent / EMLDownloadStatus
-#include "Sam3CppSubsystem.h"
-#include "StableDiffusionCppSubsystem.h"
+#include "ONNXProcessingCppSubsystem.h"
 
 
 UCTWeightsDownloadDialog::UCTWeightsDownloadDialog() = default;
@@ -49,34 +48,16 @@ std::shared_ptr<GS::Widget> UCTWeightsDownloadDialog::GetWidget() const
 }
 
 
-UCTWeightsDownloadDialog* UCTWeightsDownloadDialog::CreateSam3SubsystemDialog(UObject* Parent)
+UCTWeightsDownloadDialog* UCTWeightsDownloadDialog::CreateONNXSubsystemDialog(UObject* Parent)
 {
-	USam3CppSubsystem* SAM = USam3CppSubsystem::Get();
-	if (!SAM) return nullptr;
+	UONNXProcessingCppSubsystem* ONNX = UONNXProcessingCppSubsystem::Get();
+	if (!ONNX) return nullptr;
 
 	UCTWeightsDownloadDialog* Dialog = NewObject<UCTWeightsDownloadDialog>(Parent);
 	Dialog->Initialize();
-	Dialog->SetOnCancel([]() {
-		if (USam3CppSubsystem* S = USam3CppSubsystem::Get())
-			S->CancelInFlightDownload();
-	});
-	SAM->OnWeightsDownloadEvent.AddUObject(Dialog, &UCTWeightsDownloadDialog::OnDownloadEvent);
-	return Dialog;
-}
-
-
-UCTWeightsDownloadDialog* UCTWeightsDownloadDialog::CreateStableDiffusionSubsystemDialog(UObject* Parent)
-{
-	UStableDiffusionCppSubsystem* SD = UStableDiffusionCppSubsystem::Get();
-	if (!SD) return nullptr;
-
-	UCTWeightsDownloadDialog* Dialog = NewObject<UCTWeightsDownloadDialog>(Parent);
-	Dialog->Initialize();
-	Dialog->SetOnCancel([]() {
-		if (UStableDiffusionCppSubsystem* S = UStableDiffusionCppSubsystem::Get())
-			S->CancelInFlightDownload();
-	});
-	SD->OnWeightsDownloadEvent.AddUObject(Dialog, &UCTWeightsDownloadDialog::OnDownloadEvent);
+	// No OnCancel: UONNXProcessingCppSubsystem exposes no cancel entry point, so the
+	// dialog hides its Cancel button rather than offering one that does nothing.
+	ONNX->OnWeightsDownloadEvent.AddUObject(Dialog, &UCTWeightsDownloadDialog::OnDownloadEvent);
 	return Dialog;
 }
 
@@ -155,7 +136,7 @@ void UCTWeightsDownloadDialog::OnDownloadEvent(const FMLWeightsDownloadEvent& Ev
 	}
 
 	if (Event.Status == EMLDownloadStatus::Failed && !Event.FailureReason.IsEmpty()) {
-		UE_LOG(LogTemp, Log, TEXT("CTMeshSegmentDownloadDialog: download failed (%s): %s"),
+		UE_LOG(LogTemp, Log, TEXT("CTWeightsDownloadDialog: download failed (%s): %s"),
 			*Event.Filename, *Event.FailureReason);
 	}
 }
@@ -220,7 +201,7 @@ void CTWeightsDownloadDialogWidget::DrawImmediate(GS::EWidgetBackend backendType
 	// Keyboard-capture / Escape plumbing lives in ImGuiWidgetView's DrawCustomWidget
 	// driver and routes through WantsHandleEscape() + HandleEscape() below.
 
-	ImGui::PushID("CTMeshSegmentDownloadDialog");
+	ImGui::PushID("CTWeightsDownloadDialog");
 
 	// Width budget for the progress bar. The window itself has a min-width floor set
 	// by the ToolUI's placement config (SizeRangeX) so the dialog doesn't jitter as
@@ -252,7 +233,7 @@ void CTWeightsDownloadDialogWidget::DrawImmediate(GS::EWidgetBackend backendType
 	if (AvailX > CancelW)
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (AvailX - CancelW));
 
-	const bool bEnabled = Dialog->IsDownloadActive();
+	const bool bEnabled = Dialog->IsDownloadActive() && Dialog->CanCancel();
 	if (!bEnabled) ImGui::BeginDisabled();
 	if (ImGui::Button("Cancel", ImVec2(CancelW, 0.0f))) {
 		Dialog->RequestCancel();
@@ -269,7 +250,7 @@ bool CTWeightsDownloadDialogWidget::WantsHandleEscape() const
 	// is between downloads (briefly visible during hide-pending frames, etc.) we
 	// don't want to swallow Escape that the user meant for some other handler.
 	UCTWeightsDownloadDialog* Dialog = DialogWeak.Get();
-	return Dialog && Dialog->IsDownloadActive();
+	return Dialog && Dialog->IsDownloadActive() && Dialog->CanCancel();
 }
 
 

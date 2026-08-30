@@ -1,0 +1,141 @@
+# Build Cotangent2 and publish a single-file Windows installer.
+#
+# Runs on a SELF-HOSTED Windows runner. That is deliberate: Unreal Engine 5.5 is
+# ~50 GB and is not present on (and cannot practically be installed onto)
+# GitHub-hosted runners, and Epic's UE container images require your GitHub
+# account to be linked to the EpicGames org. Self-hosted runner minutes are free
+# and unmetered, so this workflow costs nothing to run.
+#
+# Runner requirements (see NEW_MACHINE_SETUP.md):
+#   - Unreal Engine 5.5         set the UE_ROOT env var, or install via the Epic
+#                               Games Launcher so it registers under
+#                               HKLM\SOFTWARE\EpicGames\Unreal Engine\5.5
+#   - Visual Studio 2022 w/ C++ MSVC v14.38 + Windows SDK 10.0.22621
+#   - Inno Setup 6              winget install -e --id JRSoftware.InnoSetup
+#   - Runner labels             self-hosted, windows, x64
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: 'Build configuration'
+        type: choice
+        options: [Shipping, Development, Test]
+        default: Shipping
+      version:
+        description: 'Version override (default: latest git tag, else 0.0.0-dev)'
+        type: string
+        default: ''
+
+# One release build at a time: they share the runner's DerivedDataCache and the
+# Build/ output directory, so concurrent runs would corrupt each other.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # needed to create the GitHub Release
+
+jobs:
+  windows-installer:
+    runs-on: [self-hosted, windows, x64]
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # build-release.ps1 derives the version from `git describe --tags`.
+          fetch-depth: 0
+
+      - name: Verify toolchain
+        shell: pwsh
+        run: |
+          $ok = $true
+
+          if ($env:UE_ROOT) {
+            Write-Host "UE_ROOT = $env:UE_ROOT"
+          } elseif (Test-Path 'HKLM:\SOFTWARE\EpicGames\Unreal Engine\5.5') {
+            Write-Host "UE 5.5 found in registry"
+          } else {
+            Write-Error "Unreal Engine 5.5 not found. Set UE_ROOT on the runner."
+            $ok = $false
+          }
+
+          # Packaging builds Cotangent2Editor (the cooker runs it as a commandlet), which
+          # pulls UnrealEd -> SwarmInterface. That module needs a real NetFxSDK; the 4.6.2
+          # targeting pack alone is not enough.
+          if (-not (Test-Path 'C:\Program Files (x86)\Windows Kits\NETFXSDK')) {
+            Write-Error "NetFxSDK not found. Install: winget install -e --id Microsoft.DotNet.Framework.DeveloperPack_4"
+            $ok = $false
+          } else {
+            Write-Host ("NetFxSDK: " + ((Get-ChildItem 'C:\Program Files (x86)\Windows Kits\NETFXSDK').Name -join ', '))
+          }
+
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            # winget installs Inno Setup per-user by default.
+            $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+                      "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+                      "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
+                    Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            Write-Error "Inno Setup 6 (ISCC.exe) not found on the runner."
+            $ok = $false
+          } else {
+            Write-Host "Inno Setup: $iscc"
+          }
+
+          if (-not $ok) { exit 1 }
+
+      - name: Build + package
+        id: build
+        shell: pwsh
+        run: |
+          $cfg = '${{ inputs.configuration }}'
+          if (-not $cfg) { $cfg = 'Shipping' }
+          $ver = '${{ inputs.version }}'
+
+          $params = @{ Configuration = $cfg }
+          if ($ver) { $params.Version = $ver }
+
+          ./Installer/build-release.ps1 @params
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cotangent2-Setup-${{ steps.build.outputs.version }}
+          path: Build/Installer/Cotangent2-Setup-*.exe
+          if-no-files-found: error
+          # Keep storage small; tagged builds also land on the Release below.
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $installer = Get-ChildItem Build/Installer -Filter 'Cotangent2-Setup-*.exe' |
+                       Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $installer) { throw "no installer to publish" }
+
+          gh release create '${{ github.ref_name }}' $installer.FullName `
+            --title 'Cotangent2 ${{ github.ref_name }}' `
+            --generate-notes
+
+      - name: Clean build output
+        # Self-hosted runners keep their workspace between runs; the staged tree
+        # is several GB, so drop it. Runs even if the build failed.
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path Build/Archive) {
+            Remove-Item Build/Archive -Recurse -Force -ErrorAction SilentlyContinue
+          }

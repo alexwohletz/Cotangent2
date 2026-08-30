@@ -135,12 +135,12 @@ public:
 	void ApplyCapture(bool bClearGenerated = true);
 
 	//! Run an image-to-image diffusion edit on StampImage using Settings->PromptText.
-	//! Sends the current stamp pixels (BGRA8/sRGB) to UStableDiffusionCppSubsystem::RequestImgEdit
+	//! Sends the current stamp pixels (BGRA8/sRGB) to UFalAISubsystem::RequestImgEdit
 	//! and, when the result returns on the game thread, resizes it back to the stamp dimensions
 	//! and writes the interior pixels of StampImage in-place, then refreshes the GPU preview
 	//! texture — the 2-pixel alpha=0 border is preserved so the existing UV clamp region around
 	//! the patch is not disturbed. No-op when prompt is empty, a previous edit is still in flight,
-	//! or the SD subsystem is unavailable.
+	//! or the Fal.ai subsystem is unavailable / has no API key.
 	void ApplyEdit();
 
 	//! Discard the current capture and generated result and revert to the initial
@@ -151,7 +151,7 @@ public:
 
 	//! True between RequestImgEdit() and its result callback. Public so the ToolUI can gate
 	//! the Generate button while a request is in flight (preventing duplicate enqueues).
-	bool bSDEditInFlight = false;
+	bool bEditInFlight = false;
 
 	//! True after a successful ApplyCapture; cleared by Reset() and on source-material change.
 	//! Used by the ToolUI to gate the Generate and Apply buttons until a capture exists.
