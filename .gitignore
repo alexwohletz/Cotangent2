@@ -96,5 +96,3 @@ enc_temp_folder/*
 !**/Content/**/*.obj
 /Content/TEMP
 
-# GSMLToolkit prebuilt thirdparty binaries bundle (see gsml_pack_binaries.bat)
-/gsml_binaries.zip

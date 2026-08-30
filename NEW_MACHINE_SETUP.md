@@ -26,9 +26,25 @@ Nothing else. There is no CMake step and no CUDA / Vulkan SDK requirement.
    `Development Editor` or `Development` configuration, and build.
 4. Run.
 
-To package a distributable build, see [`.github/workflows/release.yml`](.github/workflows/release.yml)
-— it drives `RunUAT BuildCookRun` and then wraps the staged folder in an Inno Setup
-installer. The same commands work by hand.
+## Packaging a release
+
+`Installer/build-release.ps1` does the whole thing — `RunUAT BuildCookRun` to cook and
+stage, then Inno Setup to wrap the staged folder into a single `Cotangent2-Setup-<version>.exe`:
+
+```powershell
+./Installer/build-release.ps1                          # Shipping, version from git tag
+./Installer/build-release.ps1 -Configuration Development -Version 0.1.0
+./Installer/build-release.ps1 -SkipInstaller           # cook + stage only
+./Installer/build-release.ps1 -InstallerOnly           # re-wrap an existing stage
+```
+
+Output lands in `Build/Installer/`. Inno Setup 6 is needed for the second stage:
+`winget install -e --id JRSoftware.InnoSetup`.
+
+[`.github/workflows/release.yml`](.github/workflows/release.yml) runs the same script on a
+self-hosted Windows runner — on a `v*` tag it publishes the installer to a GitHub Release,
+and it can also be triggered manually. It is self-hosted because UE 5.5 cannot practically
+be installed on a GitHub-hosted runner; self-hosted minutes are free and unmetered.
 
 ## AI features
 
