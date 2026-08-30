@@ -122,7 +122,11 @@ if (-not $InstallerOnly) {
         '-pak'
         '-archive'
         "-archivedirectory=$ArchiveDir"
-        '-nocompileeditor'
+        # No -nocompileeditor: cooking a *code* project runs that project's own editor
+        # binary as a commandlet, so UAT needs Binaries\Win64\Cotangent2Editor.target to
+        # exist. Skipping the editor build fails the cook with
+        # "Could not find file ...\Cotangent2Editor.target". The editor target is only
+        # built once and then incrementally reused.
         '-nodebuginfo'
         '-utf8output'
     )

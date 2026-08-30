@@ -12,7 +12,19 @@ locally-built native libraries are required.
   whatever MSVC is newest.
   - VS 2022 *Build Tools* is sufficient to compile and package. The full IDE is only
     needed if you want to open the generated `.sln` and debug.
+- **.NET Framework SDK** 4.6 or newer — `winget install -e --id Microsoft.DotNet.Framework.DeveloperPack_4`.
+  Packaging builds the `Cotangent2Editor` target (the cooker runs it as a commandlet), which
+  pulls in `UnrealEd → SwarmInterface`, and that module needs a real NetFxSDK under
+  `Windows Kits\NETFXSDK`. The 4.6.2 *targeting pack* alone is **not** enough — without the
+  SDK the editor build fails with `Unable to instantiate module 'SwarmInterface': Could not
+  find NetFxSDK install dir`. Not needed if you only ever build the game target.
 - **git**.
+
+If the Epic Games Launcher did not register the engine under
+`HKLM\SOFTWARE\EpicGames\Unreal Engine\5.5` (it sometimes only writes a GUID entry under
+`HKCU\Software\Epic Games\Unreal Engine\Builds`), the `.uproject`'s `EngineAssociation`
+of `"5.5"` will not resolve by version. Setting `UE_ROOT` to the engine folder — e.g.
+`C:\Program Files\Epic Games\UE_5.5` — avoids that everywhere.
 
 Nothing else. There is no CMake step and no CUDA / Vulkan SDK requirement.
 

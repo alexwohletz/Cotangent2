@@ -67,6 +67,16 @@ jobs:
             $ok = $false
           }
 
+          # Packaging builds Cotangent2Editor (the cooker runs it as a commandlet), which
+          # pulls UnrealEd -> SwarmInterface. That module needs a real NetFxSDK; the 4.6.2
+          # targeting pack alone is not enough.
+          if (-not (Test-Path 'C:\Program Files (x86)\Windows Kits\NETFXSDK')) {
+            Write-Error "NetFxSDK not found. Install: winget install -e --id Microsoft.DotNet.Framework.DeveloperPack_4"
+            $ok = $false
+          } else {
+            Write-Host ("NetFxSDK: " + ((Get-ChildItem 'C:\Program Files (x86)\Windows Kits\NETFXSDK').Name -join ', '))
+          }
+
           $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
           if (-not $iscc) {
             # winget installs Inno Setup per-user by default.
