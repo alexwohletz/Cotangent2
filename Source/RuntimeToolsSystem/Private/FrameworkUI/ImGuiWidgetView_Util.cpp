@@ -162,8 +162,8 @@ namespace GS
 			ImGui::Text("GPU Usage:     %.0f MB / %.0f MB budget", GPUUsage * ToMB, GPUBudget * ToMB);
 #endif
 
-		// Extra lines contributed by higher layers (e.g. the GSMLToolkit ggml backend), pushed
-		// down via GS::RegisterRenderInfoProvider so the framework stays decoupled from them.
+		// Extra lines contributed by higher layers, pushed down via
+		// GS::RegisterRenderInfoProvider so the framework stays decoupled from them.
 		TArray<FString> ExtraLines;
 		GS::GatherRenderInfoLines(ExtraLines);
 		if (ExtraLines.Num() > 0)

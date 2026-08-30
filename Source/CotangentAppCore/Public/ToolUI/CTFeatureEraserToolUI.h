@@ -5,7 +5,6 @@
 
 #include "CTFeatureEraserToolUI.generated.h"
 
-class UCTWeightsDownloadDialog;
 
 
 UCLASS()
@@ -19,12 +18,5 @@ public:
 		UInteractiveTool* BaseTool,
 		std::shared_ptr<GS::ControlPanel> settingsPanel) override;
 
-	virtual void EnumerateAdditionalTopLevelWidgets(
-		TFunctionRef<void(std::shared_ptr<GS::Widget>, const GS::TopLevelWidgetConfig&)> AddWidgetFunc) override;
 
-protected:
-	//! Centered floating popup shown while StableDiffusion inpaint weights are downloading.
-	//! Created lazily in InitializeUI; Cancel wired to CancelInFlightDownload.
-	UPROPERTY()
-	TObjectPtr<UCTWeightsDownloadDialog> DownloadDialog;
 };

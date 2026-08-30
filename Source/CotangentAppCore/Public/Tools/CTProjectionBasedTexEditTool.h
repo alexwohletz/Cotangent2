@@ -20,10 +20,6 @@ class UTexture2D;
  * Flat enumeration of the image-edit backends the tool can dispatch to. Each entry
  * maps inside ApplyEdit() onto the appropriate hosted-model/subsystem combination:
  *
- *   SD_* entries route through UStableDiffusionCppSubsystem (local diffusion via
- *   leejet/stable-diffusion.cpp). FluxKlein4B is commercial-friendly (Apache-2.0);
- *   FluxKontextDev is image-edit specialized but non-commercial (FLUX.1-dev license).
- *
  *   Fal_* entries route through UFalAISubsystem (remote HTTP to fal.ai). The API
  *   key must be populated on the subsystem before Generate is clicked; no per-call
  *   weight download (the model lives on Fal's servers).
@@ -33,8 +29,6 @@ class UTexture2D;
  */
 enum class ECTImgEditSource : uint8
 {
-	SD_FluxKlein4B,         // local, Apache-2.0, fast 4-step Flux
-	SD_FluxKontextDev,      // local, non-commercial (FLUX.1-dev), edit-specialized
 	Fal_NanoBananaProEdit,  // remote, Google Nano Banana Pro hosted on Fal
 	Fal_NanoBanana2Edit,    // remote, Google Nano Banana 2 hosted on Fal
 };
@@ -51,7 +45,7 @@ public:
 
 	/** Longest edge of the captured stamp image, in pixels. The other edge is scaled to
 	  * match the drag-rect's aspect ratio. Larger values give a sharper capture but cost
-	  * more raycasts and more SD memory. */
+	  * more raycasts and a larger upload. */
 	UPROPERTY(EditAnywhere, Category = "Capture", meta = (ClampMin = 64, ClampMax = 2048))
 	int CaptureResolution = 512;
 
@@ -210,15 +204,14 @@ public:
 	void RecallCapturedCamera();
 
 	//! True between RequestImgEdit() and its result callback. Public so the ToolUI can gate
-	//! the Generate button while a request is in flight. Backend-agnostic — covers both
-	//! the local StableDiffusionCpp path and the remote FalAI path.
+	//! the Generate button while a request is in flight.
 	bool bEditInFlight = false;
 
 	//! Backend that will be invoked by ApplyEdit. Read by the ToolUI's Source dropdown.
-	//! SD_* entries route through UStableDiffusionCppSubsystem (local); Fal_* entries
-	//! route through UFalAISubsystem (remote HTTP — requires API key set on the subsystem).
+	//! All entries route through UFalAISubsystem (remote HTTP — requires API key set on
+	//! the subsystem).
 	//! Not persisted across tool sessions (not a UENUM, so no UPROPERTY round-trip).
-	ECTImgEditSource EditSource = ECTImgEditSource::SD_FluxKlein4B;
+	ECTImgEditSource EditSource = ECTImgEditSource::Fal_NanoBananaProEdit;
 
 	//! True after a successful ApplyCapture; cleared by Reset() and on source-material change.
 	//! When true, the tool is in brush-paint mode (click-drag deposits stamps onto PaintCache);

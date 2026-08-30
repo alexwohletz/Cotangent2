@@ -22,46 +22,6 @@ namespace
 	// the Weights Manager classifies it correctly; missing entries still appear
 	// in the list, just under the "Unknown" type.
 
-	// sam3.cpp models (Sam3CppSubsystem.cpp::GetWeightsFile). All .ggml.
-	static const TCHAR* kSegmentationFiles[] = {
-		TEXT("sam2.1_hiera_tiny_f16.ggml"),
-		TEXT("sam3-visual-f16.ggml"),
-		TEXT("sam3-f16.ggml"),
-		TEXT("edgetam_f16.ggml"),
-	};
-
-	// Language-model .gguf files. Includes both the standalone Llama catalog
-	// (LlamaCppSubsystem.cpp::GetCatalog) and the LLM-role entries inside SD
-	// model bundles (Z-Image-Turbo and FLUX.2-klein-4B both ship a Qwen3-4B
-	// variant as their text encoder).
-	static const TCHAR* kLLMFiles[] = {
-		TEXT("Qwen3-4B-Instruct-2507-Q4_K_M.gguf"),	// Llama + Z-Image text encoder
-		TEXT("Qwen3-4B-Q4_K_M.gguf"),				// FLUX.2-klein-4B text encoder
-	};
-
-	// stable-diffusion.cpp model bundles (StableDiffusionCppSubsystem.cpp::GetSDCatalog),
-	// excluding the LLM text encoders already accounted for above.
-	static const TCHAR* kImageGenFiles[] = {
-		// SDXL-Turbo / SD-Turbo
-		TEXT("sd_xl_turbo_1.0_fp16.safetensors"),
-		TEXT("sd_turbo.safetensors"),
-		// FLUX.2-klein-4B (DiT + VAE)
-		TEXT("flux-2-klein-4b-Q4_0.gguf"),
-		TEXT("flux2_small_decoder.safetensors"),
-		// FLUX.1-schnell (DiT + VAE + CLIP-L + T5-XXL)
-		TEXT("flux1-schnell-q4_k.gguf"),
-		TEXT("flux_ae.safetensors"),
-		TEXT("clip_l.safetensors"),
-		TEXT("t5xxl_fp16.safetensors"),
-		// FLUX.1-Kontext-dev (DiT; reuses schnell's VAE + CLIP-L + T5-XXL above).
-		// Quant is VRAM-dependent: Q3_K_M on <=8 GB cards, Q4_K_M above.
-		TEXT("flux1-kontext-dev-Q3_K_M.gguf"),
-		TEXT("flux1-kontext-dev-Q4_K_M.gguf"),
-		// Z-Image-Turbo (DiT + VAE)
-		TEXT("z_image_turbo-Q4_K.gguf"),
-		TEXT("z_image_ae.safetensors"),
-	};
-
 	// ONNXProcessingCppSubsystem.cpp — currently just the RMBG-1.4 background-removal model.
 	static const TCHAR* kImageProcessingFiles[] = {
 		TEXT("rmbg_1_4_model.onnx"),
@@ -188,7 +148,7 @@ void UCTWeightsManager::RescanWeights()
 		Entries.Add(MoveTemp(Entry));
 	}
 
-	// Sort: type group first (so Image Generation, LLM, Segmentation cluster
+	// Sort: type group first (so same-type files cluster
 	// together), then filename within group. Stable so re-scans don't shuffle
 	// identical entries.
 	Entries.StableSort([](const FCTWeightsEntry& A, const FCTWeightsEntry& B) {
@@ -220,26 +180,14 @@ void UCTWeightsManager::DeleteSelected()
 
 ECTWeightsType UCTWeightsManager::ClassifyFilename(const FString& Filename)
 {
-	// Order matters: LLM is checked before SD so the Qwen3 .gguf files (which appear
-	// in the SD catalog as text-encoder entries) get classified as LLM rather than
-	// Image Generation.
-	if (ContainsIgnoreCase(kLLMFiles, UE_ARRAY_COUNT(kLLMFiles), Filename))
-		return ECTWeightsType::LanguageModel;
-	if (ContainsIgnoreCase(kImageGenFiles, UE_ARRAY_COUNT(kImageGenFiles), Filename))
-		return ECTWeightsType::ImageGeneration;
-	if (ContainsIgnoreCase(kSegmentationFiles, UE_ARRAY_COUNT(kSegmentationFiles), Filename))
-		return ECTWeightsType::Segmentation;
 	if (ContainsIgnoreCase(kImageProcessingFiles, UE_ARRAY_COUNT(kImageProcessingFiles), Filename))
 		return ECTWeightsType::ImageProcessing;
 
-	// Best-effort extension sniff for unknown filenames so future catalog additions
-	// at least show up with a roughly correct type label until kImageGenFiles et al.
-	// are updated to include them.
+	// Best-effort extension sniff so future ONNX additions still get a sane label.
+	// .ggml/.gguf/.safetensors left over from the removed local-inference models fall
+	// through to Unknown - they still list, so users can delete them and reclaim disk.
 	const FString Ext = FPaths::GetExtension(Filename).ToLower();
-	if (Ext == TEXT("ggml")) return ECTWeightsType::Segmentation;
 	if (Ext == TEXT("onnx")) return ECTWeightsType::ImageProcessing;
-	if (Ext == TEXT("safetensors")) return ECTWeightsType::ImageGeneration;
-	if (Ext == TEXT("gguf")) return ECTWeightsType::ImageGeneration;	// could be LLM, but SD is the more common consumer
 	return ECTWeightsType::Unknown;
 }
 
@@ -247,9 +195,6 @@ ECTWeightsType UCTWeightsManager::ClassifyFilename(const FString& Filename)
 const TCHAR* UCTWeightsManager::GetTypeLabel(ECTWeightsType Type)
 {
 	switch (Type) {
-		case ECTWeightsType::ImageGeneration:  return TEXT("Image Generation");
-		case ECTWeightsType::LanguageModel:    return TEXT("Language Model");
-		case ECTWeightsType::Segmentation:     return TEXT("Segmentation");
 		case ECTWeightsType::ImageProcessing:  return TEXT("Image Processing");
 		case ECTWeightsType::Unknown:
 		default:                               return TEXT("Unknown");

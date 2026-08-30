@@ -35,7 +35,6 @@
 #include "ImageUtils.h"
 #include "Util/ImageUtils.h"
 
-#include "StableDiffusionCppSubsystem.h"
 #include "FalAISubsystem.h"
 #include "ONNXProcessingCppSubsystem.h"
 
@@ -171,8 +170,6 @@ UInteractiveTool* UCTProjectionBasedTexEditToolBuilder::BuildTool(const FToolBui
 UCTProjectionBasedTexEditTool::UCTProjectionBasedTexEditTool()
 {
 	SetToolDisplayName(LOCTEXT("ToolName", "Projection Based Tex Edit"));
-	// EditSource has an inline default of SD_FluxKlein4B in the header; it's the only
-	// fully commercial-friendly local option of the catalog the UI exposes.
 }
 
 
@@ -687,68 +684,36 @@ void UCTProjectionBasedTexEditTool::ApplyEdit()
 
 	TWeakObjectPtr<UCTProjectionBasedTexEditTool> SelfWeak(this);
 
-	if (EditSource == ECTImgEditSource::Fal_NanoBananaProEdit
-		|| EditSource == ECTImgEditSource::Fal_NanoBanana2Edit)
-	{
-		UFalAISubsystem* Fal = UFalAISubsystem::Get();
-		if (!Fal) {
-			UE_LOG(LogTemp, Error, TEXT("UCTProjectionBasedTexEditTool: FalAI subsystem unavailable"));
-			return;
-		}
-		if (!Fal->HasAPIKey()) {
-			// The subsystem would surface this as a failed callback shortly anyway, but
-			// surfacing here as a user-facing message keeps the diagnostic immediate.
-			GetToolManager()->DisplayMessage(
-				LOCTEXT("FalNoKey", "Fal.ai API key not configured. Set it in app settings before running this source."),
-				EToolMessageLevel::UserWarning);
-			return;
-		}
-
-		FFalAIImgEditOptions Options;
-		Options.Model = (EditSource == ECTImgEditSource::Fal_NanoBanana2Edit)
-			? EFalAIModel::NanoBanana2Edit
-			: EFalAIModel::NanoBananaProEdit;
-		// CapturedImage is square (LongEdge × LongEdge), so the derived aspect collapses to
-		// "1:1" — matches the model's natural aspect for our square stamp pipeline.
-
-		bEditInFlight = true;
-		Fal->RequestImgEdit(Settings->PromptText, InputImage, Options,
-			[SelfWeak](bool bSuccess, const FImage& Result)
-			{
-				UCTProjectionBasedTexEditTool* Self = SelfWeak.Get();
-				if (!Self) return;
-				Self->bEditInFlight = false;
-				if (!bSuccess) {
-					UE_LOG(LogTemp, Error, TEXT("UCTProjectionBasedTexEditTool: Fal image edit failed"));
-					return;
-				}
-				Self->OnEditResultReceived(Result);
-			});
+	UFalAISubsystem* Fal = UFalAISubsystem::Get();
+	if (!Fal) {
+		UE_LOG(LogTemp, Error, TEXT("UCTProjectionBasedTexEditTool: FalAI subsystem unavailable"));
+		return;
+	}
+	if (!Fal->HasAPIKey()) {
+		// The subsystem would surface this as a failed callback shortly anyway, but
+		// surfacing here as a user-facing message keeps the diagnostic immediate.
+		GetToolManager()->DisplayMessage(
+			LOCTEXT("FalNoKey", "Fal.ai API key not configured. Set it in app settings before running this source."),
+			EToolMessageLevel::UserWarning);
 		return;
 	}
 
-	// Default branch: local StableDiffusionCpp backend.
-	UStableDiffusionCppSubsystem* SD = UStableDiffusionCppSubsystem::Get();
-	if (!SD) {
-		UE_LOG(LogTemp, Error, TEXT("UCTProjectionBasedTexEditTool: StableDiffusionCpp subsystem unavailable"));
-		return;
-	}
-
-	FSDImgEditOptions Options;
-	Options.Model = (EditSource == ECTImgEditSource::SD_FluxKontextDev)
-		? ESDModel::FluxKontextDev
-		: ESDModel::FluxKlein4B;
-	Options.bLowVRAM = UStableDiffusionCppSubsystem::RecommendLowVRAMFor(Options.Model);
+	FFalAIImgEditOptions Options;
+	Options.Model = (EditSource == ECTImgEditSource::Fal_NanoBanana2Edit)
+		? EFalAIModel::NanoBanana2Edit
+		: EFalAIModel::NanoBananaProEdit;
+	// CapturedImage is square (LongEdge × LongEdge), so the derived aspect collapses to
+	// "1:1" — matches the model's natural aspect for our square stamp pipeline.
 
 	bEditInFlight = true;
-	SD->RequestImgEdit(Settings->PromptText, InputImage, Options,
+	Fal->RequestImgEdit(Settings->PromptText, InputImage, Options,
 		[SelfWeak](bool bSuccess, const FImage& Result)
 		{
 			UCTProjectionBasedTexEditTool* Self = SelfWeak.Get();
 			if (!Self) return;
 			Self->bEditInFlight = false;
 			if (!bSuccess) {
-				UE_LOG(LogTemp, Error, TEXT("UCTProjectionBasedTexEditTool: SD image edit failed"));
+				UE_LOG(LogTemp, Error, TEXT("UCTProjectionBasedTexEditTool: Fal image edit failed"));
 				return;
 			}
 			Self->OnEditResultReceived(Result);

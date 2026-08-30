@@ -35,7 +35,6 @@
 
 #include "Changes/MeshReplacementChange.h"
 
-#include "StableDiffusionCppSubsystem.h"
 #include "FalAISubsystem.h"
 #include "Utility/GSUETextureUtil.h"   // GS::SampleTextureBufferAtUV
 #include "ImageCore.h"
@@ -1169,46 +1168,24 @@ void UCTFeatureEraserTool::GenerateInfill()
 		return;
 	}
 
-	// Resolve the chosen backend up front so we can fail fast with a clear message. SD2/Flux run
-	// locally through UStableDiffusionCppSubsystem; Qwen routes to the remote UFalAISubsystem,
-	// which needs an API key configured in app settings.
-	const bool bUseFalInpaint = (Settings->InfillModel == ECTFeatureEraserInfillModel::FalQwen
-		|| Settings->InfillModel == ECTFeatureEraserInfillModel::FalBria
-		|| Settings->InfillModel == ECTFeatureEraserInfillModel::FalFluxProFill);
+	// Every infill backend is remote (UFalAISubsystem) and needs an API key configured in app
+	// settings, so resolve it up front and fail fast with a clear message.
 	const bool bUseFalEdit    = (Settings->InfillModel == ECTFeatureEraserInfillModel::FalNanoBanana);
-	const bool bUseFal = bUseFalInpaint || bUseFalEdit;
-	// Local FLUX.2 Klein is a mask-free image edit (run through SD->RequestImgEdit), not an inpaint.
-	// It shares the Nano Banana orange-paint / fixed-prompt path; the only difference is the backend.
-	const bool bUseLocalEdit  = (Settings->InfillModel == ECTFeatureEraserInfillModel::LocalKlein);
-	// Mask-free edit paths (Nano Banana 2, local Klein): paint the fill region orange + use the fixed
-	// erase prompt instead of sending a mask.
-	const bool bUseEdit = bUseFalEdit || bUseLocalEdit;
-	UStableDiffusionCppSubsystem* SD = nullptr;
-	UFalAISubsystem* Fal = nullptr;
-	if (bUseFal)
+	// Mask-free edit path (Nano Banana 2): paint the fill region orange + use the fixed erase
+	// prompt instead of sending a mask.
+	const bool bUseEdit = bUseFalEdit;
+	UFalAISubsystem* Fal = UFalAISubsystem::Get();
+	if (!Fal)
 	{
-		Fal = UFalAISubsystem::Get();
-		if (!Fal)
-		{
-			UE_LOG(LogTemp, Error, TEXT("CTFeatureEraserTool: FalAI subsystem unavailable"));
-			return;
-		}
-		if (!Fal->HasAPIKey())
-		{
-			GetToolManager()->DisplayMessage(
-				LOCTEXT("FalNoKey", "Fal.ai API key not configured. Set it in app settings before using the Qwen infill source."),
-				EToolMessageLevel::UserWarning);
-			return;
-		}
+		UE_LOG(LogTemp, Error, TEXT("CTFeatureEraserTool: FalAI subsystem unavailable"));
+		return;
 	}
-	else
+	if (!Fal->HasAPIKey())
 	{
-		SD = UStableDiffusionCppSubsystem::Get();
-		if (!SD)
-		{
-			UE_LOG(LogTemp, Error, TEXT("CTFeatureEraserTool: StableDiffusionCpp subsystem unavailable"));
-			return;
-		}
+		GetToolManager()->DisplayMessage(
+			LOCTEXT("FalNoKey", "Fal.ai API key not configured. Set it in app settings before using an infill source."),
+			EToolMessageLevel::UserWarning);
+		return;
 	}
 
 	FDynamicMesh3& M = *ResultMesh;
@@ -1216,24 +1193,10 @@ void UCTFeatureEraserTool::GenerateInfill()
 	FDynamicMeshUVOverlay* UVOverlay = M.Attributes()->PrimaryUV();
 	if (UVOverlay == nullptr) return;
 
-	// Working resolution N of the square source/mask we build below. For local SD this is the
-	// model's native size (SD2/Flux Fill: 512; Klein edit: 1024); the Fal paths (Qwen inpaint, Nano
-	// Banana 2 edit) produce output that follows the input image, so we pick a fixed 1024 working
-	// square. Per-model SD sampling parameters (steps, CFG, sampler, distilled-guidance) are applied
-	// inside the SD worker when left at their sentinels.
-	ESDModel Model = ESDModel::SD2Inpaint;
-	int N = 1024;
-	if (!bUseFal)
-	{
-		switch (Settings->InfillModel)
-		{
-			case ECTFeatureEraserInfillModel::Flux:       Model = ESDModel::FluxFillDev; break;
-			case ECTFeatureEraserInfillModel::LocalKlein: Model = ESDModel::FluxKlein4B; break;
-			default:                                      Model = ESDModel::SD2Inpaint;  break;
-		}
-		const FSDModelCapabilities Caps = UStableDiffusionCppSubsystem::GetModelCapabilities(Model);
-		N = (Caps.DefaultSize > 0) ? Caps.DefaultSize : 512;
-	}
+	// Working resolution N of the square source/mask we build below. The Fal paths (masked inpaint
+	// and Nano Banana 2 edit) produce output that follows the input image, so we pick a fixed 1024
+	// working square.
+	const int N = 1024;
 
 	// (a) Geodesic center of the fill region, and its geodesic radius R. Estimated on a submesh
 	//     of just the fill triangles so the center lands inside the patch.
@@ -1604,7 +1567,7 @@ void UCTFeatureEraserTool::GenerateInfill()
 		Options.Height = N;
 		Fal->RequestImgEdit(NanoBananaErasePrompt, SourceImg, Options, MoveTemp(OnInfillComplete));
 	}
-	else if (bUseFalInpaint)
+	else
 	{
 		// Masked inpaint via Fal (source + white-on-black mask): output dimensions follow the source
 		// image (the N×N square we built). Map the tool's selection to the matching Fal endpoint;
@@ -1618,29 +1581,6 @@ void UCTFeatureEraserTool::GenerateInfill()
 			default:                                          Options.Model = EFalAIModel::QwenImageEditInpaint; break;
 		}
 		Fal->RequestInpaint(Settings->PromptText, SourceImg, MaskImg, Options, MoveTemp(OnInfillComplete));
-	}
-	else if (bUseLocalEdit)
-	{
-		// Local FLUX.2 Klein image-edit: no mask. Like Nano Banana, the fill region was painted orange
-		// into SourceImg above and the fixed erase prompt asks the model to fill it from context. The
-		// source is a 1:1 square; Steps / CfgScale left at 0 → the worker applies the model defaults.
-		FSDImgEditOptions Options;
-		Options.Model = ESDModel::FluxKlein4B;
-		Options.Width = N;
-		Options.Height = N;
-		Options.bLowVRAM = UStableDiffusionCppSubsystem::RecommendLowVRAMFor(ESDModel::FluxKlein4B);
-		SD->RequestImgEdit(NanoBananaErasePrompt, SourceImg, Options, MoveTemp(OnInfillComplete));
-	}
-	else
-	{
-		FSDInpaintOptions Options;
-		Options.Model = Model;
-		Options.Width = N;
-		Options.Height = N;
-		Options.bLowVRAM = UStableDiffusionCppSubsystem::RecommendLowVRAMFor(Model);
-		// Steps / CfgScale left at 0 → the worker applies the per-model defaults (SD2: 25 steps,
-		// CFG 7.5, Euler-A; Flux Fill: 20 steps, distilled-guidance 30, Euler).
-		SD->RequestInpaint(Settings->PromptText, SourceImg, MaskImg, Options, MoveTemp(OnInfillComplete));
 	}
 }
 

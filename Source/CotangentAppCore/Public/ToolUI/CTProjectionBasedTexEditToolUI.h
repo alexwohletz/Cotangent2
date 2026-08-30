@@ -22,10 +22,9 @@ public:
 		TFunctionRef<void(std::shared_ptr<GS::Widget>, const GS::TopLevelWidgetConfig&)> AddWidgetFunc) override;
 
 protected:
-	//! Centered floating popup that appears while StableDiffusion weights are downloading.
-	//! Created lazily in InitializeUI; OnCancel wired to UStableDiffusionCppSubsystem::
-	//! CancelInFlightDownload so clicking Cancel unwinds the in-flight RequestImgEdit with
-	//! bSuccess=false.
+	//! Centered floating popup shown while the ONNX background-removal model downloads.
+	//! Created lazily in InitializeUI and driven by UONNXProcessingCppSubsystem's weights
+	//! download events. No Cancel: that subsystem exposes no abort entry point.
 	UPROPERTY()
 	TObjectPtr<UCTWeightsDownloadDialog> DownloadDialog;
 };

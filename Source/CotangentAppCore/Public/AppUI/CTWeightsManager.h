@@ -16,9 +16,6 @@ typedef std::shared_ptr<CTWeightsManagerWidget> CTWeightsManagerWidgetPtr;
 /** Coarse user-facing classification for a weights file on disk. */
 enum class ECTWeightsType : uint8
 {
-	ImageGeneration,	// stable-diffusion.cpp diffusion/VAE/CLIP/T5 files
-	LanguageModel,		// llama.cpp .gguf text-encoder / chat LLMs
-	Segmentation,		// sam3.cpp .ggml mask/visual encoders
 	ImageProcessing,	// ONNX models (e.g. RMBG-1.4)
 	Unknown,
 };
@@ -72,9 +69,8 @@ public:
 	//! is selected or the file no longer exists.
 	void DeleteSelected();
 
-	//! Map a bare filename to its classification by checking against the known
-	//! catalogs from each ML subsystem (SD, Llama, SAM3, ONNX). Falls back to a
-	//! .gguf/.safetensors/.ggml/.onnx extension sniff before returning Unknown.
+	//! Map a bare filename to its classification by checking against the ONNX
+	//! subsystem's catalog, then a .onnx extension sniff, before returning Unknown.
 	static ECTWeightsType ClassifyFilename(const FString& Filename);
 
 	//! Human-readable label for a type ("Image Generation", "Language Model", ...).

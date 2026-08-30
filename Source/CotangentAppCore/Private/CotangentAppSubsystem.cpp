@@ -25,17 +25,13 @@
 
 #include "GSCSharpSubsystem.h"
 
-#include "GSToolsSystem.h"		// GS::RegisterRenderInfoProvider - feeds the Debug > Render Info panel
-#include "Sam3Cpp.h"			// FSam3CppModule::GetGgmlBackendInfo - shared ggml backend registry
+#include "GSToolsSystem.h"
 
 #define LOCTEXT_NAMESPACE "UCotangentAppSubsystem"
 
 using namespace UE::Geometry;
 
 UCotangentAppSubsystem* UCotangentAppSubsystem::InstanceSingleton = nullptr;
-
-// Handle for the Debug > Render Info provider registered in Setup(); released in Deinitialize().
-static int32 GGgmlRenderInfoProviderHandle = 0;
 
 void UCotangentAppSubsystem::InitializeSingleton(UCotangentAppSubsystem* Subsystem)
 {
@@ -53,12 +49,6 @@ UCotangentAppSubsystem* UCotangentAppSubsystem::Get()
 
 void UCotangentAppSubsystem::Deinitialize()
 {
-	if (GGgmlRenderInfoProviderHandle != 0)
-	{
-		GS::UnregisterRenderInfoProvider(GGgmlRenderInfoProviderHandle);
-		GGgmlRenderInfoProviderHandle = 0;
-	}
-
 	InstanceSingleton = nullptr;
 }
 
@@ -130,17 +120,6 @@ void UCotangentAppSubsystem::Setup(UWorld* TargetWorldIn)
 
 	InitializeStandardHotkeys();
 	InitializeMenus();
-
-	// Surface the ggml backend/devices in the framework's Debug > Render Info panel. This module
-	// is the natural bridge: it depends on both RuntimeToolsSystem (the panel/hook) and Sam3Cpp
-	// (which can read the process-global ggml registry), so the framework needn't know about ggml.
-	if (GGgmlRenderInfoProviderHandle == 0)
-	{
-		GGgmlRenderInfoProviderHandle = GS::RegisterRenderInfoProvider([](TArray<FString>& OutLines)
-		{
-			FSam3CppModule::GetGgmlBackendInfo(OutLines);
-		});
-	}
 
 	bool bInstallDragDropHandler = true;
 #if WITH_EDITOR

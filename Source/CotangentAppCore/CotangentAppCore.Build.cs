@@ -6,9 +6,10 @@ public class CotangentAppCore : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		// comment out if not using GSUnrealEngine fork
-		// todo auto-detect htis somehow...
-        PublicDefinitions.Add("USING_GSENGINE");
+		// Uncomment ONLY when building against the GSUnrealEngine fork (gs_apps branch).
+		// Stock UE 5.5 lacks UDynamicMeshComponent::SetEnableBarycentricUVChannel and
+		// ::SetEnableColorOverrideModeMaterial, so this must stay off for a stock-engine build.
+        //PublicDefinitions.Add("USING_GSENGINE");
 
         PublicDependencyModuleNames.AddRange(new string[] { 
 			"Core", 
@@ -64,11 +65,8 @@ public class CotangentAppCore : ModuleRules
 			 "GeometryBuffersUE",
 			 "MeshmixerAPI",
 			 "MLWeightsDownloader",
-			 "StableDiffusionCpp",
 			 "FalAI",
-			 "Sam3Cpp",
 			 "ONNXProcessingCpp",
-			 "LlamaCpp",
 
 			 "BoostPolygon",
 			 "Clipper2"			// to move to algo module

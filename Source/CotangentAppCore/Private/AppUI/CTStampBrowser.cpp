@@ -23,12 +23,9 @@
 #include "ImageUtils.h"
 #include "ImageCore.h"
 
-#include "StableDiffusionCpp.h"
-#include "StableDiffusionCppSubsystem.h"
+#include "FalAISubsystem.h"
 
 #include "ONNXProcessingCppSubsystem.h"
-
-#include "LlamaCppSubsystem.h"
 
 
 namespace
@@ -153,10 +150,9 @@ namespace
 
 UCTStampBrowser::UCTStampBrowser()
 {
-	// Default to FLUX.2-klein-4B: Apache-2.0, fits 8 GB comfortably with auto-LowVRAM,
-	// and is the only catalog entry that supports image-edit. Header keeps a forward
-	// decl of ESDModel, so this can't be set inline alongside the field.
-	SelectedModel = ESDModel::FluxKlein4B;
+	// Default to Nano Banana Pro. Header keeps a forward decl of EFalAIModel, so this
+	// can't be set inline alongside the field.
+	SelectedModel = EFalAIModel::NanoBananaPro;
 }
 
 void UCTStampBrowser::Initialize()
@@ -178,27 +174,19 @@ void UCTStampBrowser::Initialize()
 	ListWidget = std::make_shared<CTStampBrowserWidget>(TWeakObjectPtr<UCTStampBrowser>(this));
 	ControlPanel->AddWidget(ListWidget);
 
-	// Subscribe to weights-download events from every subsystem the Vibe pane can
-	// trigger downloads through (SD for diffusion weights, ONNX for RMBG, Llama
-	// for the filename query). All three broadcast FMLWeightsDownloadEvent so the
-	// shared OnDownloadEvent handler is fine. AddUObject uses a weak ref
-	// internally — invocations are skipped if `this` is GC'd before the subsystem.
-	if (UStableDiffusionCppSubsystem* SD = UStableDiffusionCppSubsystem::Get())
-		SD->OnWeightsDownloadEvent.AddUObject(this, &UCTStampBrowser::OnDownloadEvent);
+	// Generation itself is remote now, so ONNX (RMBG background removal) is the only
+	// subsystem the Vibe pane can still trigger a weights download through. AddUObject
+	// uses a weak ref internally — invocations are skipped if `this` is GC'd first.
 	if (UONNXProcessingCppSubsystem* ONNX = UONNXProcessingCppSubsystem::Get())
 		ONNX->OnWeightsDownloadEvent.AddUObject(this, &UCTStampBrowser::OnDownloadEvent);
-	if (ULlamaCppSubsystem* Llama = ULlamaCppSubsystem::Get())
-		Llama->OnWeightsDownloadEvent.AddUObject(this, &UCTStampBrowser::OnDownloadEvent);
 
 	ApplyModelDefaults();
 }
 
 void UCTStampBrowser::ApplyModelDefaults()
 {
-	const FSDModelCapabilities Caps = UStableDiffusionCppSubsystem::GetModelCapabilities(SelectedModel);
+	const FFalAIModelCapabilities Caps = UFalAISubsystem::GetModelCapabilities(SelectedModel);
 	VibeSize = Caps.DefaultSize;
-	VibeSteps = Caps.DefaultSteps;
-	VibeCfgScale = Caps.DefaultCfgScale;
 	// VibeSeed deliberately preserved — users typically lock a seed they like and try
 	// different models with the same seed.
 }
@@ -311,41 +299,39 @@ void UCTStampBrowser::RequestVibe(const FString& Prompt)
 	if (bVibing)
 		return;
 
-	UStableDiffusionCppSubsystem* SD = UStableDiffusionCppSubsystem::Get();
-	if (!SD) {
-		UE_LOG(LogTemp, Error, TEXT("CTStampBrowser: StableDiffusionCpp subsystem unavailable"));
+	UFalAISubsystem* Fal = UFalAISubsystem::Get();
+	if (!Fal) {
+		UE_LOG(LogTemp, Error, TEXT("CTStampBrowser: FalAI subsystem unavailable"));
+		return;
+	}
+	if (!Fal->HasAPIKey()) {
+		UE_LOG(LogTemp, Warning, TEXT("CTStampBrowser: Fal.ai API key not configured"));
 		return;
 	}
 
 	bVibing = true;
-	// Kick off the LLM filename query in parallel with the SD generation so the
-	// PascalCase name is usually ready by the time the user clicks "Create".
-	RequestFilenameQuery(Prompt);
 	TWeakObjectPtr<UCTStampBrowser> SelfWeak(this);
-	FSDTxt2ImgOptions Options;
+	FFalAITxt2ImgOptions Options;
 	Options.Model = SelectedModel;
 	Options.Width = VibeSize;
 	Options.Height = VibeSize;
-	Options.Steps = VibeSteps;
-	Options.CfgScale = VibeCfgScale;
 	// UI's 0 means "random" → translate to the subsystem's -1 sentinel. Any other
 	// value is the literal seed (we store it as int32 because nobody types 64-bit
-	// seeds by hand; widen to int64 for the SD API).
+	// seeds by hand; widen to int64 for the Fal API).
 	Options.Seed = (VibeSeed == 0) ? -1 : (int64)VibeSeed;
-	Options.bLowVRAM = UStableDiffusionCppSubsystem::RecommendLowVRAMFor(SelectedModel);
-	SD->RequestTxt2Img(Prompt, Options,
+	Fal->RequestTxt2Img(Prompt, Options,
 		[SelfWeak](bool bSuccess, const FImage& Image) {
 			if (UCTStampBrowser* Self = SelfWeak.Get())
 				Self->OnVibeComplete(bSuccess, Image);
 		});
 }
 
-ESDModel UCTStampBrowser::GetSelectedModel() const
+EFalAIModel UCTStampBrowser::GetSelectedModel() const
 {
 	return SelectedModel;
 }
 
-void UCTStampBrowser::SetSelectedModel(ESDModel Model)
+void UCTStampBrowser::SetSelectedModel(EFalAIModel Model)
 {
 	if (SelectedModel == Model)
 		return;
@@ -357,7 +343,7 @@ void UCTStampBrowser::OnVibeComplete(bool bSuccess, const FImage& Image)
 {
 	if (!bSuccess) {
 		bVibing = false;
-		UE_LOG(LogTemp, Error, TEXT("CTStampBrowser: SD generation failed"));
+		UE_LOG(LogTemp, Error, TEXT("CTStampBrowser: Fal.ai generation failed"));
 		return;
 	}
 
@@ -368,7 +354,7 @@ void UCTStampBrowser::OnVibeComplete(bool bSuccess, const FImage& Image)
 		return;
 	}
 
-	// Post-process the raw SD output according to the user's selected background
+	// Post-process the raw generated output according to the user's selected background
 	// removal mode. None publishes as-is; Value computes alpha = max(R,G,B)
 	// locally; RemBG hands the image to the ONNX RMBG-1.4 subsystem (async).
 	switch (BackgroundRemovalMode)
@@ -451,55 +437,6 @@ void UCTStampBrowser::PublishVibeImage(const FImage& Image)
 	++VibedRefreshKey;
 }
 
-void UCTStampBrowser::RequestFilenameQuery(const FString& Prompt)
-{
-	// Skip the LLM round-trip when the prompt hasn't changed since the last
-	// successful query — VibedFilename still holds the answer. Avoids re-firing
-	// Llama on every Go click when the user re-vibes with the same prompt.
-	if (Prompt == LastFilenameQueryPrompt && !VibedFilename.IsEmpty())
-		return;
-	LastFilenameQueryPrompt = Prompt;
-
-	// Wipe any prior filename so the fallback kicks in if the new query fails or
-	// the user clicks Create before it returns.
-	VibedFilename.Reset();
-	const int32 GenId = ++FilenameQueryGeneration;
-
-	ULlamaCppSubsystem* Llama = ULlamaCppSubsystem::Get();
-	if (!Llama)
-		return;
-
-	const FString FullPrompt = FString::Printf(
-		TEXT("Generate a filename from the following text prompt used to create an image. ")
-		TEXT("The filename should be 1-3 words, in PascalCase. Only return the filename, ")
-		TEXT("no other text. The prompt is: %s"), *Prompt);
-
-	FLlamaQueryOptions Options;
-	Options.Temperature = 0.0f;	// greedy: deterministic, since we want one canonical name
-	Options.MaxTokens = 64;
-
-	TWeakObjectPtr<UCTStampBrowser> SelfWeak(this);
-	Llama->RequestQuery(FullPrompt, Options,
-		[SelfWeak, GenId](bool bSuccess, const FString& Response) {
-			if (UCTStampBrowser* Self = SelfWeak.Get())
-				Self->OnFilenameQueryComplete(GenId, bSuccess, Response);
-		});
-}
-
-void UCTStampBrowser::OnFilenameQueryComplete(int32 QueryGen, bool bSuccess, const FString& Response)
-{
-	// Drop stale results from a previous vibe whose query was still in flight when
-	// the user re-vibed. Only the latest generation is allowed to populate the field.
-	if (QueryGen != FilenameQueryGeneration)
-		return;
-	if (!bSuccess)
-		return;
-
-	const FString Sanitized = SanitizeFilename(Response);
-	if (!Sanitized.IsEmpty())
-		VibedFilename = Sanitized;
-}
-
 FString UCTStampBrowser::SanitizeFilename(const FString& Raw)
 {
 	FString S = Raw;
@@ -548,16 +485,12 @@ bool UCTStampBrowser::CreateStampFromVibe(const FString& ExplicitFilename)
 	if (!Platform.DirectoryExists(*StampsDir))
 		Platform.CreateDirectoryTree(*StampsDir);
 
-	// Priority for the base name: caller-provided ExplicitFilename (sanitized) →
-	// the LLM-generated PascalCase name → a static "VibeStamp" fallback so we
-	// never block the save on the LLM. A numeric suffix is appended below to
-	// avoid collisions on disk.
+	// Priority for the base name: caller-provided ExplicitFilename (sanitized) → a
+	// static "VibeStamp" fallback. A numeric suffix is appended below to avoid
+	// collisions on disk.
 	FString BaseName;
 	if (!ExplicitFilename.IsEmpty()) {
 		BaseName = SanitizeFilename(ExplicitFilename);
-	}
-	if (BaseName.IsEmpty() && !VibedFilename.IsEmpty()) {
-		BaseName = VibedFilename;
 	}
 	if (BaseName.IsEmpty()) {
 		BaseName = TEXT("VibeStamp");
@@ -780,13 +713,10 @@ void CTStampBrowserWidget::HandleEscape()
 	if (!Browser)
 		return;
 
-	// Just dismiss. There's no cancel hook on StableDiffusionCppSubsystem::RequestTxt2Img
-	// (or on the inline MLWeightsDownloader path the browser subscribes to), so any
-	// in-flight vibe / weights fetch runs to completion in the background and silently
-	// publishes its result to the hidden widget — same behaviour as closing via the
-	// Cotangent menu. If we ever want hard cancel, add a CancelInFlightGeneration on
-	// the SD subsystem (mirroring USam3CppSubsystem::CancelInFlightDownload) and wire
-	// it here, gated on Browser->IsVibing() / Browser->IsDownloadingWeights().
+	// Just dismiss. There's no cancel hook on UFalAISubsystem::RequestTxt2Img (or on the
+	// inline MLWeightsDownloader path the browser subscribes to), so any in-flight vibe /
+	// weights fetch runs to completion in the background and silently publishes its result
+	// to the hidden widget — same behaviour as closing via the Cotangent menu.
 	Browser->Hide();
 }
 
@@ -982,22 +912,23 @@ void CTStampBrowserWidget::DrawVibePane(UCTStampBrowser* Browser,
 		// === Settings column (right of preview) ===
 		ImGui::BeginGroup();
 		{
-			// Capabilities for the *current* model — drives ranges on Size/Steps/Cfg.
+			// Capabilities for the *current* model — drives the Resolution options.
 			// Querying every frame is fine: GetModelCapabilities is a switch over a few
 			// branches with no allocations beyond a small TArray<int32>.
-			const FSDModelCapabilities Caps = UStableDiffusionCppSubsystem::GetModelCapabilities(
+			const FFalAIModelCapabilities Caps = UFalAISubsystem::GetModelCapabilities(
 				Browser->GetSelectedModel());
 
 			// --- Model + Resolution (same row) ---
-			// Order must match the ESDModel enum declaration so the combo index can be
-			// cast directly back to ESDModel.
+			// Only the text-to-image-capable Fal models are listed; the index is mapped
+			// through kTxt2ImgModels rather than cast, since the enum also carries the
+			// edit/inpaint entries.
+			static const EFalAIModel kTxt2ImgModels[] = {
+				EFalAIModel::NanoBananaPro,
+				EFalAIModel::NanoBanana2,
+			};
 			static const char* kModelNames[] = {
-				"SDXL-Turbo",
-				"SD-Turbo",
-				"Z-Image-Turbo",
-				"FLUX.1-schnell",
-				"FLUX.2-klein-4B",
-				"FLUX.1-Kontext-dev (NC)",
+				"Nano Banana Pro",
+				"Nano Banana 2",
 			};
 			// 60/40 split between Model and Resolution. SameLine() inserts ItemSpacing.x
 			// between them, so subtract one gap before splitting.
@@ -1006,11 +937,14 @@ void CTStampBrowserWidget::DrawVibePane(UCTStampBrowser* Browser,
 			const float SizeComboW = (SettingsItemWidth - ModelSizeGap) - ModelComboW;
 
 			ImGui::SetNextItemWidth(ModelComboW);
-			int CurrentModelIdx = (int)Browser->GetSelectedModel();
+			int CurrentModelIdx = 0;
+			for (int i = 0; i < IM_ARRAYSIZE(kTxt2ImgModels); ++i) {
+				if (kTxt2ImgModels[i] == Browser->GetSelectedModel()) { CurrentModelIdx = i; break; }
+			}
 			if (ImGui::Combo("##VibeModel", &CurrentModelIdx, kModelNames, IM_ARRAYSIZE(kModelNames)))
-				Browser->SetSelectedModel((ESDModel)CurrentModelIdx);
-			ImGui::SetItemTooltip("Diffusion model used to generate the image. "
-				"Different models trade off speed, quality, and VRAM usage.");
+				Browser->SetSelectedModel(kTxt2ImgModels[CurrentModelIdx]);
+			ImGui::SetItemTooltip("Hosted Fal.ai model used to generate the image. "
+				"Requires an API key configured in app settings.");
 
 			ImGui::SameLine();
 			ImGui::SetNextItemWidth(SizeComboW);
@@ -1035,43 +969,6 @@ void CTStampBrowserWidget::DrawVibePane(UCTStampBrowser* Browser,
 					}
 					ImGui::EndCombo();
 				}
-			}
-
-			// --- Scale + Steps (same row) ---
-			// 55/45 split of the settings column; each side holds a label + slider.
-			// One ItemSpacing gap sits between the two halves (added by SameLine
-			// between the Scale slider and the Steps label).
-			ImGui::Spacing();
-			{
-				const float RowGap = ImGui::GetStyle().ItemSpacing.x;
-				const float ScaleW = (SettingsItemWidth - RowGap) * 0.55f;
-				const float StepsW = (SettingsItemWidth - RowGap) - ScaleW;
-
-				const char* CfgLabel = "Scale:";
-				const float CfgLabelW = ImGui::CalcTextSize(CfgLabel).x + ImGui::GetStyle().ItemSpacing.x;
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted(CfgLabel);
-				ImGui::SameLine();
-				ImGui::SetNextItemWidth(FMath::Max(40.0f, ScaleW - CfgLabelW));
-				float Cfg = Browser->GetVibeCfgScale();
-				if (ImGui::SliderFloat("##VibeCfg", &Cfg, Caps.MinCfgScale, Caps.MaxCfgScale, "%.2f"))
-					Browser->SetVibeCfgScale(FMath::Clamp(Cfg, Caps.MinCfgScale, Caps.MaxCfgScale));
-				ImGui::SetItemTooltip("Classifier-free guidance scale: how strictly to follow the prompt.\n"
-					"Lower = more creative, higher = more literal. Turbo models prefer 1.0.");
-
-				ImGui::SameLine();
-
-				const char* StepsLabel = "Steps:";
-				const float StepsLabelW = ImGui::CalcTextSize(StepsLabel).x + ImGui::GetStyle().ItemSpacing.x;
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted(StepsLabel);
-				ImGui::SameLine();
-				ImGui::SetNextItemWidth(FMath::Max(40.0f, StepsW - StepsLabelW));
-				int Steps = Browser->GetVibeSteps();
-				if (ImGui::SliderInt("##VibeSteps", &Steps, Caps.MinSteps, Caps.MaxSteps))
-					Browser->SetVibeSteps(FMath::Clamp(Steps, Caps.MinSteps, Caps.MaxSteps));
-				ImGui::SetItemTooltip("Sampling iterations. Fewer = faster, more = higher fidelity. "
-					"Range depends on the selected model.");
 			}
 
 			// --- Seed ---
@@ -1140,17 +1037,9 @@ void CTStampBrowserWidget::DrawVibePane(UCTStampBrowser* Browser,
 			}
 
 			// --- Filename ---
-			// Auto-populated from VibedFilename as soon as the LLM result lands —
-			// the per-frame check below copies it in once the buffer is empty and
-			// the user hasn't typed anything. User edits stick (bUserEditedFilename)
-			// and are preserved across repeat Creates until ExitVibeMode resets the field.
-			if (!bUserEditedFilename && FilenameBuffer[0] == 0) {
-				const FString& AutoName = Browser->GetVibedFilename();
-				if (!AutoName.IsEmpty()) {
-					const FTCHARToUTF8 Utf8(*AutoName);
-					FCStringAnsi::Strncpy(FilenameBuffer, Utf8.Get(), FilenameBufferSize);
-				}
-			}
+			// User edits stick (bUserEditedFilename) and are preserved across repeat
+			// Creates until ExitVibeMode resets the field. Left empty, CreateStampFromVibe
+			// falls back to "VibeStamp" plus a collision-avoiding numeric suffix.
 			ImGui::Spacing();
 			{
 				const char* Label = "Filename:";
@@ -1162,7 +1051,7 @@ void CTStampBrowserWidget::DrawVibePane(UCTStampBrowser* Browser,
 				if (ImGui::InputText("##VibeFilename", FilenameBuffer, FilenameBufferSize))
 					bUserEditedFilename = true;
 				ImGui::SetItemTooltip("Filename for the saved stamp (no extension). "
-					"Auto-suggested by the LLM from your prompt; edits are preserved across "
+					"Left blank, a default name is generated. Edits are preserved across "
 					"repeat Creates until you exit Vibe mode.");
 			}
 		}
@@ -1217,9 +1106,8 @@ void CTStampBrowserWidget::DrawVibePane(UCTStampBrowser* Browser,
 		}
 		else {
 			if (ImGui::Button("Generate", ButtonSize)) {
-				// Drop a stale auto-populated filename so the next Create can pull
-				// the new LLM-generated name. User-typed names stick around until
-				// the panel is closed.
+				// Drop any non-user-typed filename so the next Create names itself from
+				// the new image. User-typed names stick around until the panel is closed.
 				if (!bUserEditedFilename)
 					FilenameBuffer[0] = 0;
 				const FString Prompt = UTF8_TO_TCHAR(PromptBuffer);
@@ -1233,10 +1121,8 @@ void CTStampBrowserWidget::DrawVibePane(UCTStampBrowser* Browser,
 		const bool bCreateEnabled = bHasImage && !bIsVibing;
 		if (!bCreateEnabled) ImGui::BeginDisabled();
 		if (ImGui::Button("Create", ButtonSize)) {
-			// Buffer is auto-populated above as soon as the LLM result lands, so
-			// by the time Create is clickable the field already reflects the
-			// intended name (user-edited or LLM-generated). CreateStampFromVibe
-			// falls back internally if the buffer happens to still be empty.
+			// CreateStampFromVibe falls back to a default name internally when the
+			// buffer is empty, so an untouched field is fine here.
 			const FString TypedName = UTF8_TO_TCHAR(FilenameBuffer);
 			Browser->CreateStampFromVibe(TypedName);
 		}

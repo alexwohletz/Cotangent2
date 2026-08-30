@@ -2,7 +2,6 @@
 #include "ToolUI/CTFeatureEraserToolUI.h"
 #include "Tools/CTFeatureEraserTool.h"
 #include "ToolUI/ToolUIBuilder.h"
-#include "AppUI/CTWeightsDownloadDialog.h"
 #include "Util/UIUtils.h"
 
 #include "WidgetModel/GSUIControlPanel.h"
@@ -84,14 +83,11 @@ void UCTFeatureEraserToolUI::InitializeUI(
 
 	settingsPanel->AddWidget(
 		WidgetFactory::EnumDropDown<ECTFeatureEraserInfillModel>("Model", &ToolSettings->InfillModel,
-			{ {(int)ECTFeatureEraserInfillModel::SD2,           "Local: SD2"},
-			  {(int)ECTFeatureEraserInfillModel::Flux,          "Local: Flux Fill"},
-			  {(int)ECTFeatureEraserInfillModel::LocalKlein,    "Local: Klein 4B"},
-			  {(int)ECTFeatureEraserInfillModel::FalQwen,       "Fal.AI: Qwen Inpaint"},
+			{ {(int)ECTFeatureEraserInfillModel::FalQwen,       "Fal.AI: Qwen Inpaint"},
 			  {(int)ECTFeatureEraserInfillModel::FalNanoBanana, "Fal.AI: Nano Banana 2"},
 			  {(int)ECTFeatureEraserInfillModel::FalBria,       "Fal.AI: Bria GenFill"},
 			  {(int)ECTFeatureEraserInfillModel::FalFluxProFill,"Fal.AI: Flux Pro Fill"} })
-		.SetTooltip("Inpaint model. Local SD2 is commercially usable and prompt-driven (CFG 7.5); local Flux Fill is higher quality but NON-COMMERCIAL (FLUX.1-dev license); local Klein 4B is a fast commercially-usable (Apache-2.0) mask-free image edit like Nano Banana, run locally. Fal.AI Qwen, Bria GenFill and Flux Pro Fill run remotely as masked inpaints. Fal.AI Nano Banana 2 is a mask-free image edit: the fill region is painted orange and the model is asked to erase it (ignores the prompt below). All Fal.AI options require an API key set in app settings."));
+		.SetTooltip("Inpaint model. Qwen, Bria GenFill and Flux Pro Fill are masked inpaints. Nano Banana 2 is a mask-free image edit: the fill region is painted orange and the model is asked to erase it (ignores the prompt below). All run remotely on Fal.ai and require an API key set in app settings."));
 
 	settingsPanel->AddWidget(
 		WidgetFactory::SliderFloat("Context", &ToolSettings->ContextRadiusScale,
@@ -153,18 +149,5 @@ void UCTFeatureEraserToolUI::InitializeUI(
 	std::shared_ptr<GS::SimpleMenuSource> Menu = GS::BuildDefaultToolSettingsMenu(Tool);
 	settingsPanel->SetTitleBarMenu(Menu);
 
-	// Weights-download popup wired to UStableDiffusionCppSubsystem (auto-show on Started/Progress,
-	// auto-hide on Completed/Failed; Cancel aborts the in-flight inpaint fetch).
-	DownloadDialog = UCTWeightsDownloadDialog::CreateStableDiffusionSubsystemDialog(this);
 }
 
-
-void UCTFeatureEraserToolUI::EnumerateAdditionalTopLevelWidgets(
-	TFunctionRef<void(std::shared_ptr<GS::Widget>, const GS::TopLevelWidgetConfig&)> AddWidgetFunc)
-{
-	if (!DownloadDialog) return;
-	std::shared_ptr<GS::Widget> Widget = DownloadDialog->GetWidget();
-	if (!Widget) return;
-
-	AddWidgetFunc(Widget, UCTWeightsDownloadDialog::GetDefaultDialogConfig());
-}
